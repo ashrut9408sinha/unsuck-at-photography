@@ -1,8 +1,7 @@
 import { cn } from '@/lib/utils';
 
-interface ActionBurstProps {
+interface ActionBurstProps extends React.HTMLAttributes<HTMLSpanElement> {
   word: string;
-  className?: string;
   size?: 'sm' | 'md' | 'lg';
   color?: 'yellow' | 'red' | 'green' | 'blue';
 }
@@ -20,9 +19,10 @@ const colorStyles = {
   blue: 'bg-blue text-white',
 };
 
-export default function ActionBurst({ word, className, size = 'md', color = 'yellow' }: ActionBurstProps) {
+export default function ActionBurst({ word, className, size = 'md', color = 'yellow', ...rest }: ActionBurstProps) {
   return (
     <span
+      {...rest}
       className={cn(
         'font-display inline-block border-3 border-ink shadow-burst',
         '-rotate-2',

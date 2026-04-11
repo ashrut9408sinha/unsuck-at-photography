@@ -27,15 +27,25 @@ function normalizeImprovements(raw: unknown[]): Array<{ observation: string; fix
   });
 }
 
-async function withRetry<T>(fn: () => Promise<T>, retries = 1): Promise<T> {
-  try {
-    return await fn();
-  } catch (err) {
-    if (retries > 0) {
-      await new Promise(r => setTimeout(r, 1000));
-      return withRetry(fn, retries - 1);
+function isRetryableError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const msg = 'message' in err && typeof err.message === 'string' ? err.message.toLowerCase() : '';
+  const status = 'status' in err && typeof err.status === 'number' ? err.status : undefined;
+  if (status !== undefined) return status === 429 || status >= 500;
+  return /\b(429|5\d\d|timeout|timed out|network|fetch failed|econnreset|etimedout)\b/.test(msg);
+}
+
+async function withRetry<T>(fn: () => Promise<T>, retries = 2): Promise<T> {
+  let attempt = 0;
+  while (true) {
+    try {
+      return await fn();
+    } catch (err) {
+      if (attempt >= retries || !isRetryableError(err)) throw err;
+      const delay = 500 * Math.pow(2, attempt);
+      await new Promise(r => setTimeout(r, delay));
+      attempt++;
     }
-    throw err;
   }
 }
 
@@ -54,6 +64,15 @@ function extractJson(text: string): string {
   const bare = text.match(/\{[\s\S]*\}/);
   if (bare) return repairJson(bare[0]);
   return repairJson(text);
+}
+
+function safeParse(text: string): Record<string, unknown> | null {
+  try {
+    const parsed = JSON.parse(extractJson(text));
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
 }
 
 const ANALYSIS_SYSTEM_PROMPT = `You are a sharp, funny photography coach helping total beginners improve. You must give SPECIFIC feedback tied to what you actually see in THIS photo — not generic advice that could apply to any shot.
@@ -211,18 +230,35 @@ export async function analyzeImage(
 
   const result = await withRetry(() => model.generateContent([imagePart, textPart]));
   const text = result.response.text();
-  const parsed = JSON.parse(extractJson(text));
+  const parsed = safeParse(text);
+
+  if (!parsed) {
+    console.error('[analyze] Gemini returned unparseable response:', text.slice(0, 500));
+    return {
+      imageId: fileName,
+      fileName,
+      photoDescription: '',
+      composition: { score: 5, ruleOfThirds: false, strengths: [], issues: [] },
+      exposure: { assessment: 'The AI response was malformed — try uploading this photo again.', label: 'unknown', tips: [] },
+      color: { harmonyAssessment: '', mood: 'unknown', tips: [] },
+      improvements: [{ observation: 'The AI response for this photo was malformed', fix: 'Try re-uploading — this usually succeeds on retry' }],
+      roastLine: 'Hmm — the AI got tongue-tied on this one. Try again?',
+      overallScore: 5,
+    };
+  }
+
+  const improvementsRaw = Array.isArray(parsed.improvements) ? parsed.improvements : [];
 
   return {
     imageId: fileName,
     fileName,
-    photoDescription: parsed.photoDescription ?? '',
-    composition: parsed.composition ?? { score: 5, ruleOfThirds: false, strengths: [], issues: [] },
-    exposure: parsed.exposure ?? { assessment: 'Unable to analyze', label: 'unknown', tips: [] },
-    color: parsed.color ?? { harmonyAssessment: 'Unable to analyze', mood: 'unknown', tips: [] },
-    improvements: normalizeImprovements(parsed.improvements ?? [{ observation: 'Could not read this photo clearly', fix: 'Try re-uploading at higher quality' }]),
-    roastLine: parsed.roastLine ?? 'We tried our best to analyze this one.',
-    overallScore: parsed.overallScore ?? 5,
+    photoDescription: typeof parsed.photoDescription === 'string' ? parsed.photoDescription : '',
+    composition: (parsed.composition as ImageAnalysis['composition']) ?? { score: 5, ruleOfThirds: false, strengths: [], issues: [] },
+    exposure: (parsed.exposure as ImageAnalysis['exposure']) ?? { assessment: 'Unable to analyze', label: 'unknown', tips: [] },
+    color: (parsed.color as ImageAnalysis['color']) ?? { harmonyAssessment: 'Unable to analyze', mood: 'unknown', tips: [] },
+    improvements: normalizeImprovements(improvementsRaw.length ? improvementsRaw : [{ observation: 'Could not read this photo clearly', fix: 'Try re-uploading at higher quality' }]),
+    roastLine: typeof parsed.roastLine === 'string' ? parsed.roastLine : 'We tried our best to analyze this one.',
+    overallScore: typeof parsed.overallScore === 'number' ? parsed.overallScore : 5,
   };
 }
 
@@ -250,13 +286,25 @@ export async function analyzePatterns(analyses: ImageAnalysis[]): Promise<Patter
   ));
 
   const text = result.response.text();
-  const parsed = JSON.parse(extractJson(text));
+  const parsed = safeParse(text);
+
+  if (!parsed) {
+    console.error('[patterns] Gemini returned unparseable response:', text.slice(0, 500));
+    const avg = analyses.reduce((a, v) => a + v.overallScore, 0) / analyses.length;
+    return {
+      recurringIssues: ['Pattern analysis was unavailable — try running another session'],
+      recurringStrengths: ['You uploaded photos! That counts.'],
+      styleTendencies: [],
+      scores: { composition: avg, exposure: avg, color: avg, sharpness: avg, creativity: avg },
+      top3DrillItems: ['Shoot in better light', 'Step two feet sideways to clean your background', 'Get closer to your subject'],
+    };
+  }
 
   return {
-    recurringIssues: parsed.recurringIssues ?? [],
-    recurringStrengths: parsed.recurringStrengths ?? [],
-    styleTendencies: parsed.styleTendencies ?? [],
-    scores: parsed.scores ?? { composition: 5, exposure: 5, color: 5, sharpness: 5, creativity: 5 },
-    top3DrillItems: parsed.top3DrillItems ?? ['Keep practicing!'],
+    recurringIssues: Array.isArray(parsed.recurringIssues) ? parsed.recurringIssues : [],
+    recurringStrengths: Array.isArray(parsed.recurringStrengths) ? parsed.recurringStrengths : [],
+    styleTendencies: Array.isArray(parsed.styleTendencies) ? parsed.styleTendencies : [],
+    scores: (parsed.scores as PatternReport['scores']) ?? { composition: 5, exposure: 5, color: 5, sharpness: 5, creativity: 5 },
+    top3DrillItems: Array.isArray(parsed.top3DrillItems) ? parsed.top3DrillItems : ['Keep practicing!'],
   };
 }

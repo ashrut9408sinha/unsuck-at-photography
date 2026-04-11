@@ -85,6 +85,4 @@ export interface Session {
   scores: PatternReport['scores'];
   issues: string[];
   strengths: string[];
-  analyses: ImageAnalysis[];
-  patternReport: PatternReport;
 }

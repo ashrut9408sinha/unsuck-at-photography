@@ -1,4 +1,4 @@
-import { Session, PatternReport, ImageAnalysis } from '@/types';
+import { Session, PatternReport } from '@/types';
 
 export function formatTimestamp(ts: number): string {
   return new Date(ts).toLocaleDateString('en-US', {
@@ -21,15 +21,13 @@ export function getSessions(): Session[] {
   }
 }
 
-export function saveSession(analyses: ImageAnalysis[], patternReport: PatternReport): Session {
+export function saveSession(patternReport: PatternReport): Session {
   const session: Session = {
     id: crypto.randomUUID(),
     timestamp: Date.now(),
     scores: patternReport.scores,
     issues: patternReport.recurringIssues,
     strengths: patternReport.recurringStrengths,
-    analyses,
-    patternReport,
   };
 
   const sessions = getSessions();
@@ -39,7 +37,6 @@ export function saveSession(analyses: ImageAnalysis[], patternReport: PatternRep
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(trimmed));
   } catch {
-    // Storage full — clear old sessions and retry
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify([session]));
     } catch { /* ignore */ }
@@ -60,6 +57,7 @@ export interface ProgressComparison {
   resolvedIssues: string[];
   persistentIssues: string[];
   improved: boolean;
+  trend: 'up' | 'flat' | 'down';
 }
 
 export function compareWithPrevious(
@@ -84,11 +82,15 @@ export function compareWithPrevious(
     issue => previous.issues.some(pi => pi.toLowerCase().includes(issue.toLowerCase().slice(0, 20)))
   );
 
+  const rounded = Math.round(totalDelta * 10) / 10;
+  const trend: ProgressComparison['trend'] = rounded > 0 ? 'up' : rounded < 0 ? 'down' : 'flat';
+
   return {
     previousTimestamp: previous.timestamp,
     scoreDeltas,
     resolvedIssues,
     persistentIssues,
-    improved: totalDelta > 0,
+    improved: trend === 'up',
+    trend,
   };
 }

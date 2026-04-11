@@ -1,21 +1,21 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { useAnalysis } from '@/context/AnalysisContext';
 import DropZone from '@/components/upload/DropZone';
 import ThumbnailStrip from '@/components/upload/ThumbnailStrip';
 import ActionBurst from '@/components/comic/ActionBurst';
 import { getSessions } from '@/lib/storage';
 
+const subscribeSessions = () => () => {};
+const getSessionsSnapshot = () => getSessions().length > 0;
+const getSessionsServerSnapshot = () => false;
+
 export default function UploadPage() {
   const router = useRouter();
   const { images, startAnalysis, reset, overallStatus } = useAnalysis();
-  const [hasHistory, setHasHistory] = useState(false);
-
-  useEffect(() => {
-    setHasHistory(getSessions().length > 0);
-  }, []);
+  const hasHistory = useSyncExternalStore(subscribeSessions, getSessionsSnapshot, getSessionsServerSnapshot);
 
   const handleAnalyze = () => {
     if (images.length === 0) return;
@@ -27,7 +27,8 @@ export default function UploadPage() {
     <div className="flex flex-col min-h-dvh px-4 py-6">
       {/* Header */}
       <div className="text-center mb-6">
-        <ActionBurst word="📸 SNAP!" size="sm" color="yellow" className="mb-3" />
+        <ActionBurst word="📸 SNAP!" size="sm" color="yellow" className="mb-3" aria-hidden />
+
         <h1 className="font-display text-5xl text-ink leading-tight mb-1">
           UNSUCK AT<br />PHOTOGRAPHY
         </h1>
@@ -47,12 +48,14 @@ export default function UploadPage() {
             <button
               onClick={handleAnalyze}
               disabled={overallStatus === 'processing'}
+              aria-disabled={overallStatus === 'processing'}
               className="
                 w-full font-display text-3xl text-ink
                 bg-blast border-3 border-ink shadow-panel-lg
                 py-4 px-6
                 active:translate-y-1 active:shadow-panel
                 disabled:opacity-50 disabled:cursor-not-allowed
+                focus-visible:outline focus-visible:outline-4 focus-visible:outline-ink focus-visible:outline-offset-2
                 touch-manipulation
               "
             >
@@ -67,7 +70,7 @@ export default function UploadPage() {
 
             <button
               onClick={reset}
-              className="w-full font-body text-sm text-ink/50 underline py-1 touch-manipulation"
+              className="w-full font-body text-sm text-ink/60 underline py-1 touch-manipulation focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink focus-visible:outline-offset-2"
             >
               Start over
             </button>

@@ -1,7 +1,7 @@
-import { NextRequest } from 'next/server';
+import { NextRequest, after } from 'next/server';
 import { analyzePatterns } from '@/lib/claude';
 import { trackSession } from '@/lib/analytics';
-import { ImageAnalysis, PatternReport } from '@/types';
+import { ImageAnalysis } from '@/types';
 
 export async function POST(request: NextRequest) {
   try {
@@ -13,24 +13,12 @@ export async function POST(request: NextRequest) {
 
     const report = await analyzePatterns(analyses);
 
-    // Track session with scores (non-blocking)
     if (sessionId && report) {
-      const avgComposition = report.scores.composition;
-      const avgExposure = report.scores.exposure;
-      const avgColor = report.scores.color;
-      const avgSharpness = report.scores.sharpness;
-      const avgCreativity = report.scores.creativity;
-      const overallScore =
-        (avgComposition + avgExposure + avgColor + avgSharpness + avgCreativity) / 5;
-
-      trackSession(sessionId, {
-        composition: avgComposition,
-        exposure: avgExposure,
-        color: avgColor,
-        sharpness: avgSharpness,
-        creativity: avgCreativity,
-        overall: overallScore,
-      });
+      const { composition, exposure, color, sharpness, creativity } = report.scores;
+      const overall = (composition + exposure + color + sharpness + creativity) / 5;
+      after(() =>
+        trackSession(sessionId, { composition, exposure, color, sharpness, creativity, overall })
+      );
     }
 
     return Response.json(report);

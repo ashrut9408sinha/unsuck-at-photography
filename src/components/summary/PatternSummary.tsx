@@ -95,9 +95,13 @@ export default function PatternSummary({ report, progress }: PatternSummaryProps
             </div>
           </div>
           {progress && (
-            <div className={`text-right border-l border-ink/20 pl-4 ${progress.improved ? 'text-good' : 'text-danger'}`}>
+            <div
+              className={`text-right border-l border-ink/20 pl-4 ${
+                progress.trend === 'up' ? 'text-good' : progress.trend === 'down' ? 'text-danger' : 'text-ink/60'
+              }`}
+            >
               <p className="font-display text-base">
-                {progress.improved ? '▲ IMPROVING' : '▼ DROPPED'}
+                {progress.trend === 'up' ? '▲ IMPROVING' : progress.trend === 'down' ? '▼ DROPPED' : '— HOLDING STEADY'}
               </p>
               <p className="font-body text-xs text-ink/40 mt-0.5">
                 vs {formatTimestamp(progress.previousTimestamp)}

@@ -14,33 +14,14 @@ import ImprovementSteps from '@/components/analysis/ImprovementSteps';
 import PatternSummary from '@/components/summary/PatternSummary';
 import ActionBurst from '@/components/comic/ActionBurst';
 import { scoreColor } from '@/lib/utils';
-import { extractExif } from '@/lib/exif';
-import { analyzeColors } from '@/lib/colorAnalysis';
 import { generateShareCard } from '@/lib/shareCard';
-import { ExifData, ColorInfo } from '@/types';
-
-function useImageMeta(file: File) {
-  const [exif, setExif] = useState<ExifData | null>(null);
-  const [colors, setColors] = useState<ColorInfo | null>(null);
-  const loaded = useRef(false);
-
-  useEffect(() => {
-    if (loaded.current || !file.size) return;
-    loaded.current = true;
-    Promise.all([extractExif(file), analyzeColors(file)]).then(([e, c]) => {
-      setExif(e);
-      setColors(c);
-    });
-  }, [file]);
-
-  return { exif, colors };
-}
 
 function ChapterView() {
   const { images, analyses, currentChapter, setChapter, overallStatus } = useAnalysis();
   const image = images[currentChapter];
   const analysis = analyses.find(a => a.imageId === image?.id);
-  const { exif, colors } = useImageMeta(image?.file ?? new File([], ''));
+  const exif = image?.exif ?? null;
+  const colors = image?.colors ?? null;
   const touchStartX = useRef(0);
 
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -95,7 +76,7 @@ function ChapterView() {
         {/* Personal best banner */}
         {isPersonalBest && (
           <div className="border-3 border-blast bg-blast/10 px-4 py-2 flex items-center gap-3">
-            <span className="font-display text-blast text-lg">★</span>
+            <span className="font-display text-blast text-lg" aria-hidden="true">★</span>
             <div>
               <p className="font-display text-blast text-base leading-tight">THIS IS YOUR PERSONAL BEST</p>
               <p className="font-body text-xs text-ink/50">Highest scoring shot from this session</p>
@@ -172,6 +153,16 @@ export default function ResultsPage() {
     }
   }, [overallStatus, analyses.length, router]);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'BUTTON'].includes(e.target.tagName)) return;
+      if (e.key === 'ArrowRight' && currentChapter < images.length - 1) setChapter(currentChapter + 1);
+      else if (e.key === 'ArrowLeft' && currentChapter > 0) setChapter(currentChapter - 1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [currentChapter, images.length, setChapter]);
+
   const isSummary = currentChapter === -1;
   const isLastPhoto = !isSummary && currentChapter === images.length - 1;
 
@@ -238,7 +229,7 @@ export default function ResultsPage() {
         {isSummary ? (
           <button
             onClick={handleStartOver}
-            className="w-full font-display text-xl bg-blast text-ink border-3 border-ink shadow-panel py-3 touch-manipulation active:translate-y-px active:shadow-none"
+            className="w-full font-display text-xl bg-blast text-ink border-3 border-ink shadow-panel py-3 touch-manipulation active:translate-y-px active:shadow-none focus-visible:outline focus-visible:outline-4 focus-visible:outline-ink focus-visible:outline-offset-2"
           >
             UPLOAD MORE SHOTS
           </button>
@@ -247,16 +238,17 @@ export default function ResultsPage() {
             <button
               onClick={handleSharePhoto}
               disabled={sharing || !analysis}
-              className="w-full font-display text-xl bg-blast text-ink border-3 border-ink shadow-panel py-3 disabled:opacity-40 touch-manipulation active:translate-y-px active:shadow-none"
+              aria-disabled={sharing || !analysis}
+              className="w-full font-display text-xl bg-blast text-ink border-3 border-ink shadow-panel py-3 disabled:opacity-40 touch-manipulation active:translate-y-px active:shadow-none focus-visible:outline focus-visible:outline-4 focus-visible:outline-ink focus-visible:outline-offset-2"
             >
-              {sharing ? 'GENERATING...' : '📤 SHARE MY PHOTOGRAPHER STATS'}
+              {sharing ? 'GENERATING…' : (<><span aria-hidden="true">📤 </span>SHARE MY PHOTOGRAPHER STATS</>)}
             </button>
             {isLastPhoto && patternReport && (
               <button
                 onClick={() => setChapter(-1)}
-                className="w-full font-display text-lg bg-danger text-white border-3 border-danger shadow-panel py-4 touch-manipulation active:translate-y-px active:shadow-none font-bold"
+                className="w-full font-display text-lg bg-danger text-white border-3 border-danger shadow-panel py-4 touch-manipulation active:translate-y-px active:shadow-none font-bold focus-visible:outline focus-visible:outline-4 focus-visible:outline-white focus-visible:outline-offset-2"
               >
-                ★ CHECK YOUR PHOTOGRAPHER STATS
+                <span aria-hidden="true">★ </span>CHECK YOUR PHOTOGRAPHER STATS
               </button>
             )}
           </>

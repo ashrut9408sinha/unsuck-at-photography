@@ -23,6 +23,7 @@ interface AnalysisState {
 type Action =
   | { type: 'ADD_IMAGE'; image: UploadedImage }
   | { type: 'REMOVE_IMAGE'; id: string }
+  | { type: 'SET_IMAGE_METADATA'; imageId: string; exif: UploadedImage['exif']; colors: UploadedImage['colors'] }
   | { type: 'SET_IMAGE_STATUS'; imageId: string; status: ImageProcessingState[string] }
   | { type: 'SET_OVERALL_STATUS'; status: AnalysisState['overallStatus'] }
   | { type: 'ADD_ANALYSIS'; analysis: ImageAnalysis }
@@ -53,6 +54,13 @@ function reducer(state: AnalysisState, action: Action): AnalysisState {
       return { ...state, images: [...state.images, action.image] };
     case 'REMOVE_IMAGE':
       return { ...state, images: state.images.filter(img => img.id !== action.id) };
+    case 'SET_IMAGE_METADATA':
+      return {
+        ...state,
+        images: state.images.map(img =>
+          img.id === action.imageId ? { ...img, exif: action.exif, colors: action.colors } : img
+        ),
+      };
     case 'SET_IMAGE_STATUS':
       return {
         ...state,
@@ -125,6 +133,7 @@ export function AnalysisProvider({ children }: { children: React.ReactNode }) {
           resizeImageToBase64(image.file, 1200),
         ]);
 
+        dispatch({ type: 'SET_IMAGE_METADATA', imageId: image.id, exif, colors });
         dispatch({ type: 'SET_IMAGE_STATUS', imageId: image.id, status: { status: 'analyzing' } });
 
         const response = await fetch('/api/analyze', {
@@ -175,7 +184,7 @@ export function AnalysisProvider({ children }: { children: React.ReactNode }) {
       const patternReport: PatternReport = await patternsResponse.json();
       dispatch({ type: 'SET_PATTERN_REPORT', report: patternReport });
 
-      saveSession(validAnalyses, patternReport);
+      saveSession(patternReport);
 
       if (previousSession) {
         const comparison = compareWithPrevious(patternReport, previousSession);

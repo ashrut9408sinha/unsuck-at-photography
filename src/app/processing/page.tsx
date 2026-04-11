@@ -64,13 +64,20 @@ export default function ProcessingPage() {
         <h1 className="font-display text-3xl text-ink leading-tight">
           ROASTING YOUR SHOTS...
         </h1>
-        <p className="font-body text-sm text-ink/60 mt-1">
+        <p className="font-body text-sm text-ink/60 mt-1" aria-live="polite">
           {doneCount} of {totalCount} done
         </p>
       </div>
 
       {/* Progress bar */}
-      <div className="border-3 border-ink h-4 mb-6 bg-panel overflow-hidden">
+      <div
+        className="border-3 border-ink h-4 mb-6 bg-panel overflow-hidden"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={totalCount}
+        aria-valuenow={doneCount}
+        aria-label={`Analyzing photos: ${doneCount} of ${totalCount} done`}
+      >
         <div
           className="h-full bg-blast transition-all duration-500"
           style={{ width: totalCount > 0 ? `${(doneCount / totalCount) * 100}%` : '5%' }}
