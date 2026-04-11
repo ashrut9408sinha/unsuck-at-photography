@@ -1,65 +1,91 @@
-import Image from "next/image";
+'use client';
 
-export default function Home() {
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { useAnalysis } from '@/context/AnalysisContext';
+import DropZone from '@/components/upload/DropZone';
+import ThumbnailStrip from '@/components/upload/ThumbnailStrip';
+import ActionBurst from '@/components/comic/ActionBurst';
+import { getSessions } from '@/lib/storage';
+
+export default function UploadPage() {
+  const router = useRouter();
+  const { images, startAnalysis, reset, overallStatus } = useAnalysis();
+  const [hasHistory, setHasHistory] = useState(false);
+
+  useEffect(() => {
+    setHasHistory(getSessions().length > 0);
+  }, []);
+
+  const handleAnalyze = () => {
+    if (images.length === 0) return;
+    startAnalysis();
+    router.push('/processing');
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+    <div className="flex flex-col min-h-dvh px-4 py-6">
+      {/* Header */}
+      <div className="text-center mb-6">
+        <ActionBurst word="📸 SNAP!" size="sm" color="yellow" className="mb-3" />
+        <h1 className="font-display text-5xl text-ink leading-tight mb-1">
+          UNSUCK AT<br />PHOTOGRAPHY
+        </h1>
+        <p className="font-body text-sm text-ink/70 mt-2">
+          Upload up to 5 photos. We&apos;ll tell you what&apos;s wrong.<br />
+          No jargon. No mercy. Lots of love.
+        </p>
+      </div>
+
+      {/* Upload zone */}
+      <div className="flex-1 space-y-4">
+        <DropZone />
+        <ThumbnailStrip />
+
+        {images.length > 0 && (
+          <div className="space-y-2">
+            <button
+              onClick={handleAnalyze}
+              disabled={overallStatus === 'processing'}
+              className="
+                w-full font-display text-3xl text-ink
+                bg-blast border-3 border-ink shadow-panel-lg
+                py-4 px-6
+                active:translate-y-1 active:shadow-panel
+                disabled:opacity-50 disabled:cursor-not-allowed
+                touch-manipulation
+              "
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+              UNSUCK ME →
+            </button>
+
+            {images.length < 5 && (
+              <p className="text-center font-body text-xs text-ink/50">
+                You can add {5 - images.length} more photo{5 - images.length !== 1 ? 's' : ''}, or just go for it
+              </p>
+            )}
+
+            <button
+              onClick={reset}
+              className="w-full font-body text-sm text-ink/50 underline py-1 touch-manipulation"
             >
-              Learning
-            </a>{" "}
-            center.
+              Start over
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Footer */}
+      <div className="mt-8 text-center">
+        {hasHistory && (
+          <p className="font-body text-xs text-ink/50 mb-2">
+            ↩ Previous sessions saved — upload new shots to see your progress
           </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+        )}
+        <p className="font-body text-xs text-ink/30">
+          Your photos are never stored on our servers.
+        </p>
+      </div>
     </div>
   );
 }

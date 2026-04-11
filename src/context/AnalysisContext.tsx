@@ -1,0 +1,218 @@
+'use client';
+
+import React, { createContext, useContext, useReducer, useCallback } from 'react';
+import { UploadedImage, ImageAnalysis, PatternReport, ImageProcessingState } from '@/types';
+import { extractExif } from '@/lib/exif';
+import { analyzeColors, resizeImageToBase64 } from '@/lib/colorAnalysis';
+import { saveSession, getPreviousSession, ProgressComparison, compareWithPrevious } from '@/lib/storage';
+import { Session } from '@/types';
+
+interface AnalysisState {
+  images: UploadedImage[];
+  analyses: ImageAnalysis[];
+  patternReport: PatternReport | null;
+  processingStatus: ImageProcessingState;
+  overallStatus: 'idle' | 'processing' | 'done' | 'error';
+  error: string | null;
+  previousSession: Session | null;
+  progressComparison: ProgressComparison | null;
+  currentChapter: number;
+}
+
+type Action =
+  | { type: 'ADD_IMAGE'; image: UploadedImage }
+  | { type: 'REMOVE_IMAGE'; id: string }
+  | { type: 'SET_IMAGE_STATUS'; imageId: string; status: ImageProcessingState[string] }
+  | { type: 'SET_OVERALL_STATUS'; status: AnalysisState['overallStatus'] }
+  | { type: 'ADD_ANALYSIS'; analysis: ImageAnalysis }
+  | { type: 'SET_PATTERN_REPORT'; report: PatternReport }
+  | { type: 'SET_ERROR'; error: string }
+  | { type: 'SET_CHAPTER'; chapter: number }
+  | { type: 'SET_PREVIOUS_SESSION'; session: Session | null }
+  | { type: 'SET_PROGRESS'; comparison: ProgressComparison }
+  | { type: 'RESET' };
+
+const initialState: AnalysisState = {
+  images: [],
+  analyses: [],
+  patternReport: null,
+  processingStatus: {},
+  overallStatus: 'idle',
+  error: null,
+  previousSession: null,
+  progressComparison: null,
+  currentChapter: 0,
+};
+
+function reducer(state: AnalysisState, action: Action): AnalysisState {
+  switch (action.type) {
+    case 'ADD_IMAGE':
+      if (state.images.length >= 5) return state;
+      return { ...state, images: [...state.images, action.image] };
+    case 'REMOVE_IMAGE':
+      return { ...state, images: state.images.filter(img => img.id !== action.id) };
+    case 'SET_IMAGE_STATUS':
+      return {
+        ...state,
+        processingStatus: { ...state.processingStatus, [action.imageId]: action.status },
+      };
+    case 'SET_OVERALL_STATUS':
+      return { ...state, overallStatus: action.status };
+    case 'ADD_ANALYSIS':
+      return { ...state, analyses: [...state.analyses, action.analysis] };
+    case 'SET_PATTERN_REPORT':
+      return { ...state, patternReport: action.report };
+    case 'SET_ERROR':
+      return { ...state, error: action.error, overallStatus: 'error' };
+    case 'SET_CHAPTER':
+      return { ...state, currentChapter: action.chapter };
+    case 'SET_PREVIOUS_SESSION':
+      return { ...state, previousSession: action.session };
+    case 'SET_PROGRESS':
+      return { ...state, progressComparison: action.comparison };
+    case 'RESET':
+      return initialState;
+    default:
+      return state;
+  }
+}
+
+interface AnalysisContextValue extends AnalysisState {
+  addImage: (file: File) => void;
+  removeImage: (id: string) => void;
+  startAnalysis: () => Promise<void>;
+  setChapter: (chapter: number) => void;
+  reset: () => void;
+}
+
+const AnalysisContext = createContext<AnalysisContextValue | null>(null);
+
+export function AnalysisProvider({ children }: { children: React.ReactNode }) {
+  const [state, dispatch] = useReducer(reducer, initialState);
+
+  const addImage = useCallback((file: File) => {
+    const id = crypto.randomUUID();
+    const previewUrl = URL.createObjectURL(file);
+    dispatch({ type: 'ADD_IMAGE', image: { id, file, previewUrl } });
+  }, []);
+
+  const removeImage = useCallback(
+    (id: string) => {
+      const image = state.images.find(img => img.id === id);
+      if (image) URL.revokeObjectURL(image.previewUrl);
+      dispatch({ type: 'REMOVE_IMAGE', id });
+    },
+    [state.images]
+  );
+
+  const startAnalysis = useCallback(async () => {
+    if (state.images.length === 0) return;
+
+    dispatch({ type: 'SET_OVERALL_STATUS', status: 'processing' });
+
+    const previousSession = getPreviousSession();
+    dispatch({ type: 'SET_PREVIOUS_SESSION', session: previousSession });
+
+    const analysisPromises = state.images.map(async (image) => {
+      try {
+        dispatch({ type: 'SET_IMAGE_STATUS', imageId: image.id, status: { status: 'extracting' } });
+
+        const [exif, colors, base64] = await Promise.all([
+          extractExif(image.file),
+          analyzeColors(image.file),
+          resizeImageToBase64(image.file, 1200),
+        ]);
+
+        dispatch({ type: 'SET_IMAGE_STATUS', imageId: image.id, status: { status: 'analyzing' } });
+
+        const response = await fetch('/api/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            imageId: image.id,
+            fileName: image.file.name,
+            base64,
+            exif,
+            colors,
+          }),
+        });
+
+        if (!response.ok) throw new Error(`Failed to analyze ${image.file.name}`);
+
+        const analysis: ImageAnalysis = await response.json();
+        analysis.imageId = image.id;
+
+        dispatch({ type: 'ADD_ANALYSIS', analysis });
+        dispatch({ type: 'SET_IMAGE_STATUS', imageId: image.id, status: { status: 'done' } });
+        return analysis;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Unknown error';
+        dispatch({ type: 'SET_IMAGE_STATUS', imageId: image.id, status: { status: 'error', error: msg } });
+        return null;
+      }
+    });
+
+    const results = await Promise.all(analysisPromises);
+    const validAnalyses = results.filter((a): a is ImageAnalysis => a !== null);
+
+    if (validAnalyses.length === 0) {
+      dispatch({ type: 'SET_ERROR', error: 'All image analyses failed. Check your API key and try again.' });
+      return;
+    }
+
+    try {
+      const patternsResponse = await fetch('/api/patterns', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ analyses: validAnalyses }),
+      });
+
+      if (!patternsResponse.ok) throw new Error('Pattern analysis failed');
+
+      const patternReport: PatternReport = await patternsResponse.json();
+      dispatch({ type: 'SET_PATTERN_REPORT', report: patternReport });
+
+      saveSession(validAnalyses, patternReport);
+
+      if (previousSession) {
+        const comparison = compareWithPrevious(patternReport, previousSession);
+        dispatch({ type: 'SET_PROGRESS', comparison });
+      }
+    } catch {
+      const avg = validAnalyses.reduce((a, v) => a + v.overallScore, 0) / validAnalyses.length;
+      const fallback: PatternReport = {
+        recurringIssues: ['Pattern analysis unavailable — check your connection'],
+        recurringStrengths: ['You uploaded photos! That counts.'],
+        styleTendencies: [],
+        scores: { composition: avg, exposure: avg, color: avg, sharpness: avg, creativity: avg },
+        top3DrillItems: ['Keep shooting and uploading', 'Try different lighting', 'Experiment with angles'],
+      };
+      dispatch({ type: 'SET_PATTERN_REPORT', report: fallback });
+    }
+
+    dispatch({ type: 'SET_OVERALL_STATUS', status: 'done' });
+  }, [state.images]);
+
+  const setChapter = useCallback((chapter: number) => {
+    dispatch({ type: 'SET_CHAPTER', chapter });
+  }, []);
+
+  const reset = useCallback(() => {
+    state.images.forEach(img => URL.revokeObjectURL(img.previewUrl));
+    dispatch({ type: 'RESET' });
+  }, [state.images]);
+
+  return (
+    <AnalysisContext.Provider
+      value={{ ...state, addImage, removeImage, startAnalysis, setChapter, reset }}
+    >
+      {children}
+    </AnalysisContext.Provider>
+  );
+}
+
+export function useAnalysis() {
+  const ctx = useContext(AnalysisContext);
+  if (!ctx) throw new Error('useAnalysis must be used within AnalysisProvider');
+  return ctx;
+}
