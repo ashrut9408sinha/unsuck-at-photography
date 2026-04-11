@@ -50,7 +50,6 @@ export default function DropZone() {
         type="file"
         accept="image/*"
         multiple
-        capture="environment"
         className="hidden"
         onChange={e => handleFiles(e.target.files)}
         disabled={isFull}
