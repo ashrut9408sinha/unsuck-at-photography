@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAnalysis } from '@/context/AnalysisContext';
 import ComicPanel from '@/components/comic/ComicPanel';
@@ -16,16 +16,16 @@ import ActionBurst from '@/components/comic/ActionBurst';
 import { scoreColor } from '@/lib/utils';
 import { extractExif } from '@/lib/exif';
 import { analyzeColors } from '@/lib/colorAnalysis';
+import { generateShareCard } from '@/lib/shareCard';
 import { ExifData, ColorInfo } from '@/types';
-import { useState, useCallback } from 'react';
 
-function useImageMeta(previewUrl: string, file: File) {
+function useImageMeta(file: File) {
   const [exif, setExif] = useState<ExifData | null>(null);
   const [colors, setColors] = useState<ColorInfo | null>(null);
   const loaded = useRef(false);
 
   useEffect(() => {
-    if (loaded.current) return;
+    if (loaded.current || !file.size) return;
     loaded.current = true;
     Promise.all([extractExif(file), analyzeColors(file)]).then(([e, c]) => {
       setExif(e);
@@ -37,11 +37,10 @@ function useImageMeta(previewUrl: string, file: File) {
 }
 
 function ChapterView() {
-  const { images, analyses, currentChapter, setChapter } = useAnalysis();
+  const { images, analyses, currentChapter, setChapter, overallStatus } = useAnalysis();
   const image = images[currentChapter];
   const analysis = analyses.find(a => a.imageId === image?.id);
-  const { exif, colors } = useImageMeta(image?.previewUrl ?? '', image?.file ?? new File([], ''));
-
+  const { exif, colors } = useImageMeta(image?.file ?? new File([], ''));
   const touchStartX = useRef(0);
 
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -69,29 +68,42 @@ function ChapterView() {
     );
   }
 
+  const allDone = overallStatus === 'done';
+  const maxScore = allDone && analyses.length > 1
+    ? Math.max(...analyses.map(a => a.overallScore))
+    : null;
+  const isPersonalBest = maxScore !== null && analysis.overallScore === maxScore;
+
   return (
     <div
       className="flex-1 overflow-y-auto"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
-      <div className="px-4 py-4 space-y-4 pb-8">
-        {/* Overall score burst */}
+      <div className="px-4 py-4 space-y-4 pb-4">
+        {/* Score header */}
         <div className="flex items-center justify-between">
-          <ActionBurst
-            word={`SHOT ${currentChapter + 1}`}
-            size="sm"
-            color="yellow"
-          />
+          <ActionBurst word={`SHOT ${currentChapter + 1}`} size="sm" color="yellow" />
           <div className="flex items-center gap-2">
-            <span className="font-body text-sm text-ink/60">Score:</span>
+            <span className="font-body text-sm text-ink/50">Score:</span>
             <span className={`font-display text-3xl ${scoreColor(analysis.overallScore)}`}>
               {analysis.overallScore.toFixed(1)}
             </span>
           </div>
         </div>
 
-        {/* Panel 1: Image + grid */}
+        {/* Personal best banner */}
+        {isPersonalBest && (
+          <div className="border-3 border-blast bg-blast/10 px-4 py-2 flex items-center gap-3">
+            <span className="font-display text-blast text-lg">★</span>
+            <div>
+              <p className="font-display text-blast text-base leading-tight">THIS IS YOUR PERSONAL BEST</p>
+              <p className="font-body text-xs text-ink/50">Highest scoring shot from this session</p>
+            </div>
+          </div>
+        )}
+
+        {/* Image */}
         <ComicPanel noPadding>
           <ImageWithGrid
             src={image.previewUrl}
@@ -100,38 +112,17 @@ function ChapterView() {
           />
         </ComicPanel>
 
-        {/* Panel 2: Metadata */}
-        <ComicPanel>
-          <MetadataRow exif={exif ?? { hasExif: false }} />
-        </ComicPanel>
-
-        {/* Panel 3: Exposure */}
-        <ComicPanel>
-          <ExposureBar
-            label={analysis.exposure.label}
-            assessment={analysis.exposure.assessment}
-            tips={analysis.exposure.tips}
-          />
-        </ComicPanel>
-
-        {/* Panel 4: Colors */}
-        {colors && (
-          <ComicPanel>
-            <ColorPalette
-              colors={colors}
-              harmonyAssessment={analysis.color.harmonyAssessment}
-              mood={analysis.color.mood}
-              tips={analysis.color.tips}
-            />
-          </ComicPanel>
-        )}
-
-        {/* Panel 5: AI roast speech bubble */}
-        <div className="pt-2 pb-4">
+        {/* Roast */}
+        <div className="pb-2">
           <SpeechBubble text={analysis.roastLine} />
+          {analysis.photoDescription && (
+            <p className="font-body text-xs text-ink/40 mt-4 px-1 leading-relaxed italic">
+              {analysis.photoDescription}
+            </p>
+          )}
         </div>
 
-        {/* Panel 6: Improvements */}
+        {/* Improvements */}
         <ComicPanel>
           <ImprovementSteps
             steps={analysis.improvements}
@@ -139,6 +130,32 @@ function ChapterView() {
             compositionIssues={analysis.composition.issues}
           />
         </ComicPanel>
+
+        {/* Camera details */}
+        <div className="space-y-3 pt-1">
+          <p className="font-display text-xs text-ink/40 tracking-wider">CAMERA DETAILS</p>
+          <ComicPanel>
+            <MetadataRow exif={exif ?? { hasExif: false }} />
+          </ComicPanel>
+          <ComicPanel>
+            <ExposureBar
+              label={analysis.exposure.label}
+              assessment={analysis.exposure.assessment}
+              tips={analysis.exposure.tips}
+              exif={exif ?? { hasExif: false }}
+            />
+          </ComicPanel>
+          {colors && (
+            <ComicPanel>
+              <ColorPalette
+                colors={colors}
+                harmonyAssessment={analysis.color.harmonyAssessment}
+                mood={analysis.color.mood}
+                tips={analysis.color.tips}
+              />
+            </ComicPanel>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -147,8 +164,8 @@ function ChapterView() {
 export default function ResultsPage() {
   const router = useRouter();
   const { analyses, patternReport, overallStatus, currentChapter, setChapter, images, progressComparison, reset } = useAnalysis();
+  const [sharing, setSharing] = useState(false);
 
-  // Redirect if no data
   useEffect(() => {
     if (overallStatus === 'idle' && analyses.length === 0) {
       router.replace('/');
@@ -156,18 +173,36 @@ export default function ResultsPage() {
   }, [overallStatus, analyses.length, router]);
 
   const isSummary = currentChapter === -1;
+  const isLastPhoto = !isSummary && currentChapter === images.length - 1;
 
-  const handleShare = async () => {
-    if (!('share' in navigator)) return;
+  const image = !isSummary ? images[currentChapter] : null;
+  const analysis = image ? analyses.find(a => a.imageId === image.id) : null;
+
+  const handleSharePhoto = useCallback(async () => {
+    if (!analysis || !image || sharing) return;
+    setSharing(true);
     try {
-      await navigator.share({
-        title: 'My Photography Analysis — Unsuck at Photography',
-        text: patternReport
-          ? `I scored ${(Object.values(patternReport.scores).reduce((a, b) => a + b, 0) / 5).toFixed(1)}/10. Check out unsuck-at-photography.vercel.app`
-          : 'Check out my photography analysis!',
+      const file = await generateShareCard(image.previewUrl, {
+        roastLine: analysis.roastLine,
+        overallScore: analysis.overallScore,
+        compositionScore: analysis.composition.score,
+        exposureLabel: analysis.exposure.label,
+        colorMood: analysis.color.mood,
+        improvements: analysis.improvements,
       });
-    } catch { /* user cancelled */ }
-  };
+      if ('share' in navigator && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'My photographer stats 📸' });
+      } else {
+        const url = URL.createObjectURL(file);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'photographer-stats.png';
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+    } catch { /* cancelled */ }
+    setSharing(false);
+  }, [analysis, image, sharing]);
 
   const handleStartOver = () => {
     reset();
@@ -176,7 +211,6 @@ export default function ResultsPage() {
 
   return (
     <div className="flex flex-col min-h-dvh">
-      {/* Nav */}
       {analyses.length > 0 && (
         <ChapterNav
           current={currentChapter}
@@ -184,46 +218,50 @@ export default function ResultsPage() {
           onPrev={() => setChapter(Math.max(0, currentChapter - 1))}
           onNext={() => setChapter(Math.min(images.length - 1, currentChapter + 1))}
           onSummary={() => setChapter(-1)}
+          patternReady={!!patternReport}
         />
       )}
 
-      {/* Content */}
-      {isSummary && patternReport ? (
-        <div className="flex-1 overflow-y-auto px-4 py-4">
-          <PatternSummary report={patternReport} progress={progressComparison} />
+      {/* Scrollable content */}
+      <div className="flex-1 overflow-y-auto min-h-0">
+        {isSummary && patternReport ? (
+          <div className="px-4 py-4 pb-4">
+            <PatternSummary report={patternReport} progress={progressComparison} />
+          </div>
+        ) : (
+          <ChapterView />
+        )}
+      </div>
 
-          <div className="space-y-3 mt-4">
-            {'share' in navigator && (
+      {/* ── Sticky bottom CTAs ── */}
+      <div className="border-t-3 border-ink bg-halftone px-4 pt-3 pb-4 space-y-2">
+        {isSummary ? (
+          <button
+            onClick={handleStartOver}
+            className="w-full font-display text-xl bg-blast text-ink border-3 border-ink shadow-panel py-3 touch-manipulation active:translate-y-px active:shadow-none"
+          >
+            UPLOAD MORE SHOTS
+          </button>
+        ) : (
+          <>
+            <button
+              onClick={handleSharePhoto}
+              disabled={sharing || !analysis}
+              className="w-full font-display text-xl bg-blast text-ink border-3 border-ink shadow-panel py-3 disabled:opacity-40 touch-manipulation active:translate-y-px active:shadow-none"
+            >
+              {sharing ? 'GENERATING...' : '📤 SHARE MY PHOTOGRAPHER STATS'}
+            </button>
+            {isLastPhoto && patternReport && (
               <button
-                onClick={handleShare}
-                className="w-full font-display text-xl bg-blue text-white border-3 border-ink shadow-panel py-3 touch-manipulation"
+                onClick={() => setChapter(-1)}
+                className="w-full font-display text-lg bg-danger text-white border-3 border-danger shadow-panel py-4 touch-manipulation active:translate-y-px active:shadow-none font-bold"
               >
-                SHARE MY RESULTS ↗
+                ★ CHECK YOUR PHOTOGRAPHER STATS
               </button>
             )}
-            <button
-              onClick={handleStartOver}
-              className="w-full font-display text-xl bg-blast text-ink border-3 border-ink shadow-panel py-3 touch-manipulation"
-            >
-              UPLOAD MORE SHOTS
-            </button>
-          </div>
-        </div>
-      ) : (
-        <ChapterView />
-      )}
-
-      {/* Summary CTA if viewing last chapter */}
-      {!isSummary && currentChapter === images.length - 1 && patternReport && (
-        <div className="px-4 pb-4 bg-halftone/50 border-t-3 border-ink">
-          <button
-            onClick={() => setChapter(-1)}
-            className="w-full font-display text-xl bg-danger text-white border-3 border-ink shadow-panel py-3 mt-3 touch-manipulation"
-          >
-            SEE YOUR PHOTOGRAPHY DNA →
-          </button>
-        </div>
-      )}
+          </>
+        )}
+      </div>
     </div>
   );
 }

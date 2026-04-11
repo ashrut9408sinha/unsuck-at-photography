@@ -140,7 +140,7 @@ Initial release.
 - EXIF metadata display (camera, lens, ISO, aperture, shutter speed)
 - Color palette visualization
 - Analytics dashboard at `/admin` (Vercel KV)
-- Vercel Analytics page view tracking
+- Vercel Analytics for page view tracking
 - Retry logic on Gemini API calls (1 retry, 1s delay)
 - Prominent "Check Your Stats" CTA on results page
 

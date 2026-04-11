@@ -13,7 +13,6 @@ export default function SpeechBubble({ text, className, variant = 'speech' }: Sp
         className={cn(
           'border-3 border-ink bg-panel p-4 relative',
           variant === 'shout' ? 'bg-blast' : 'bg-panel',
-          // Jagged edges for shout via clip-path simulation
           variant === 'shout' ? 'rounded-none' : 'rounded-lg'
         )}
       >

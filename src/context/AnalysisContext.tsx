@@ -17,6 +17,7 @@ interface AnalysisState {
   previousSession: Session | null;
   progressComparison: ProgressComparison | null;
   currentChapter: number;
+  sessionId: string;
 }
 
 type Action =
@@ -32,7 +33,7 @@ type Action =
   | { type: 'SET_PROGRESS'; comparison: ProgressComparison }
   | { type: 'RESET' };
 
-const initialState: AnalysisState = {
+const getInitialState = (): AnalysisState => ({
   images: [],
   analyses: [],
   patternReport: null,
@@ -42,7 +43,8 @@ const initialState: AnalysisState = {
   previousSession: null,
   progressComparison: null,
   currentChapter: 0,
-};
+  sessionId: crypto.randomUUID(),
+});
 
 function reducer(state: AnalysisState, action: Action): AnalysisState {
   switch (action.type) {
@@ -71,7 +73,7 @@ function reducer(state: AnalysisState, action: Action): AnalysisState {
     case 'SET_PROGRESS':
       return { ...state, progressComparison: action.comparison };
     case 'RESET':
-      return initialState;
+      return getInitialState();
     default:
       return state;
   }
@@ -88,7 +90,7 @@ interface AnalysisContextValue extends AnalysisState {
 const AnalysisContext = createContext<AnalysisContextValue | null>(null);
 
 export function AnalysisProvider({ children }: { children: React.ReactNode }) {
-  const [state, dispatch] = useReducer(reducer, initialState);
+  const [state, dispatch] = useReducer(reducer, getInitialState());
 
   const addImage = useCallback((file: File) => {
     const id = crypto.randomUUID();
@@ -129,6 +131,7 @@ export function AnalysisProvider({ children }: { children: React.ReactNode }) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            sessionId: state.sessionId,
             imageId: image.id,
             fileName: image.file.name,
             base64,
@@ -164,7 +167,7 @@ export function AnalysisProvider({ children }: { children: React.ReactNode }) {
       const patternsResponse = await fetch('/api/patterns', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ analyses: validAnalyses }),
+        body: JSON.stringify({ sessionId: state.sessionId, analyses: validAnalyses }),
       });
 
       if (!patternsResponse.ok) throw new Error('Pattern analysis failed');

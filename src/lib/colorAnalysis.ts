@@ -1,6 +1,6 @@
 'use client';
 
-import { ColorInfo } from '@/types';
+import { ColorInfo, BrightnessZone } from '@/types';
 
 interface RGB { r: number; g: number; b: number }
 
@@ -37,6 +37,45 @@ function medianCut(pixels: RGB[], depth: number): RGB[] {
   return [...medianCut(pixels.slice(0, mid), depth - 1), ...medianCut(pixels.slice(mid), depth - 1)];
 }
 
+const ZONE_NAMES = [
+  'top-left', 'top-center', 'top-right',
+  'middle-left', 'center', 'middle-right',
+  'bottom-left', 'bottom-center', 'bottom-right',
+];
+
+function analyzeBrightnessZones(data: Uint8ClampedArray, w: number, h: number): BrightnessZone[] {
+  const cols = 3, rows = 3;
+  const zoneW = w / cols, zoneH = h / rows;
+  const results: BrightnessZone[] = [];
+
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      let totalL = 0, count = 0;
+      const x0 = Math.floor(col * zoneW), x1 = Math.floor((col + 1) * zoneW);
+      const y0 = Math.floor(row * zoneH), y1 = Math.floor((row + 1) * zoneH);
+
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) {
+          const i = (y * w + x) * 4;
+          if (data[i + 3] > 128) {
+            totalL += rgbToHsl(data[i], data[i + 1], data[i + 2]).l;
+            count++;
+          }
+        }
+      }
+
+      const avgL = count > 0 ? totalL / count : 0.5;
+      const label: BrightnessZone['label'] =
+        avgL >= 0.85 ? 'blown' :
+        avgL >= 0.55 ? 'bright' :
+        avgL >= 0.20 ? 'medium' : 'dark';
+
+      results.push({ zone: ZONE_NAMES[row * cols + col], label });
+    }
+  }
+  return results;
+}
+
 function classifyHarmony(pixels: RGB[]): ColorInfo['harmony'] {
   const sample = pixels.slice(0, 200);
   const hues = sample.map(p => rgbToHsl(p.r, p.g, p.b)).filter(h => h.s > 0.2).map(h => h.h);
@@ -70,7 +109,8 @@ export async function analyzeColors(file: File): Promise<ColorInfo> {
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       URL.revokeObjectURL(url);
 
-      const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const data = imageData.data;
       const pixels: RGB[] = [];
 
       for (let i = 0; i < data.length; i += 20) {
@@ -80,7 +120,7 @@ export async function analyzeColors(file: File): Promise<ColorInfo> {
       }
 
       if (pixels.length === 0) {
-        resolve({ dominant: ['#808080'], harmony: 'mixed', saturation: 0.5, highlightRatio: 0.1 });
+        resolve({ dominant: ['#808080'], harmony: 'mixed', saturation: 0.5, highlightRatio: 0.1, brightnessZones: [] });
         return;
       }
 
@@ -89,18 +129,20 @@ export async function analyzeColors(file: File): Promise<ColorInfo> {
 
       const avgSat = pixels.reduce((a, p) => a + rgbToHsl(p.r, p.g, p.b).s, 0) / pixels.length;
       const highlightCount = pixels.filter(p => rgbToHsl(p.r, p.g, p.b).l > 0.85).length;
+      const brightnessZones = analyzeBrightnessZones(data, canvas.width, canvas.height);
 
       resolve({
         dominant,
         harmony: classifyHarmony(pixels),
         saturation: Math.round(avgSat * 100) / 100,
         highlightRatio: Math.round((highlightCount / pixels.length) * 100) / 100,
+        brightnessZones,
       });
     };
 
     img.onerror = () => {
       URL.revokeObjectURL(url);
-      resolve({ dominant: ['#808080'], harmony: 'mixed', saturation: 0.5, highlightRatio: 0.1 });
+      resolve({ dominant: ['#808080'], harmony: 'mixed', saturation: 0.5, highlightRatio: 0.1, brightnessZones: [] });
     };
 
     img.src = url;

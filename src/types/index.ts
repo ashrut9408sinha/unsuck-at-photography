@@ -9,11 +9,17 @@ export interface ExifData {
   hasExif: boolean;
 }
 
+export interface BrightnessZone {
+  zone: string;
+  label: 'dark' | 'medium' | 'bright' | 'blown';
+}
+
 export interface ColorInfo {
   dominant: string[];
   harmony: 'analogous' | 'complementary' | 'triadic' | 'monochromatic' | 'mixed';
   saturation: number;
   highlightRatio: number;
+  brightnessZones: BrightnessZone[];
 }
 
 export interface UploadedImage {
@@ -28,6 +34,7 @@ export interface UploadedImage {
 export interface ImageAnalysis {
   imageId: string;
   fileName: string;
+  photoDescription?: string;
   composition: {
     score: number;
     ruleOfThirds: boolean;
@@ -44,7 +51,7 @@ export interface ImageAnalysis {
     mood: string;
     tips: string[];
   };
-  improvements: string[];
+  improvements: Array<{ observation: string; fix: string }>;
   roastLine: string;
   overallScore: number;
 }

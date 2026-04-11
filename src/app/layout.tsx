@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Bangers, Nunito } from 'next/font/google';
+import { Analytics } from '@vercel/analytics/react';
 import { AnalysisProvider } from '@/context/AnalysisContext';
 import './globals.css';
 
@@ -44,6 +45,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             {children}
           </main>
         </AnalysisProvider>
+        <Analytics />
       </body>
     </html>
   );
