@@ -42,3 +42,4 @@ next-env.d.ts
 studio/*.log
 .env*.local
 reports/
+research_notes/

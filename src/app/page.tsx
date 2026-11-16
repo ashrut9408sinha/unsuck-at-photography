@@ -11,6 +11,7 @@ import { BackButton, Logo, MetricPill, METRIC_LABELS } from '@/components/ui/kit
 import SwipeAction from '@/components/ui/SwipeAction';
 import ScanOverlay from '@/components/roast/ScanOverlay';
 import { resizeImageToBase64 } from '@/lib/colorAnalysis';
+import { normalizePhoto } from '@/lib/photoFile';
 import { recordRound, scoresForSlot, RoundResult } from '@/lib/storage';
 import { addMyBattle, getName, setName as saveName, setPendingShot, takePendingShot } from '@/lib/me';
 import { BattleMetric, BattleVerdict } from '@/types';
@@ -84,11 +85,16 @@ export default function HomePage() {
 
   useEffect(() => { window.scrollTo(0, 0); }, [stage]);
 
-  const pickFirst = (file: File) => {
+  // Every picked photo is normalised first (HEIC → JPEG off Safari); a format that won't open says so
+  const accept = (file: File, then: (f: File) => void) => {
     setError(null);
-    setShotA(toShot(file));
-    setStage('pick');
+    normalizePhoto(file).then(then).catch((e: Error) => setError(e.message));
   };
+
+  const pickFirst = (file: File) => accept(file, f => {
+    setShotA(toShot(f));
+    setStage('pick');
+  });
 
   const changeName = (v: string) => {
     setName(v);
@@ -151,13 +157,12 @@ export default function HomePage() {
   };
 
   // Swipe to compare / Compare again: the picker opens at once, and the Judge starts as soon as shot 2 is in
-  const pickSecond = () => pickPhoto(f => {
-    setError(null);
+  const pickSecond = () => pickPhoto(raw => accept(raw, f => {
     setResult(null);
     setShotB(toShot(f));
     setStage('compare');
     runCompare(shotA?.file, f);
-  });
+  }));
 
   const roast = (file: File) => {
     setPendingShot(file, 'roast');
@@ -289,7 +294,7 @@ export default function HomePage() {
           <span className="w-9 h-9 rounded-full bg-blast -mx-2.5 relative z-10 flex items-center justify-center font-body font-black text-[11px] shrink-0" aria-hidden="true">VS</span>
           <PhotoInput
             label={shotB ? 'Change shot 2' : 'Add shot 2'}
-            onPick={f => { setError(null); setShotB(toShot(f)); runCompare(shotA.file, f); }}
+            onPick={raw => accept(raw, f => { setShotB(toShot(f)); runCompare(shotA.file, f); })}
             disabled={!!busy}
             className="relative w-[150px] h-[150px] rounded-full bg-ink overflow-hidden flex flex-col items-center justify-center shrink-0 active:opacity-75"
           >
@@ -333,7 +338,7 @@ export default function HomePage() {
           <img src={shotA.url} alt="Your shot" className="w-full max-h-[46dvh] object-cover bg-ink/10" />
           <PhotoInput
             label="Change photo"
-            onPick={f => setShotA(toShot(f))}
+            onPick={raw => accept(raw, f => setShotA(toShot(f)))}
             disabled={!!busy}
             className="absolute right-8 bottom-3 h-8 px-3.5 rounded-full bg-ink text-panel flex items-center font-body font-black text-[11px] tracking-[0.08em] uppercase"
           >
@@ -397,6 +402,7 @@ export default function HomePage() {
         </PhotoInput>
       </div>
       <p className="font-body text-[13px] text-ink/55 text-center">Then battle a friend, compare two, or get roasted.</p>
+      {error && <p role="alert" className="font-body text-xs text-danger text-center mt-3">{error}</p>}
 
       <div className="flex-1 min-h-8" />
 

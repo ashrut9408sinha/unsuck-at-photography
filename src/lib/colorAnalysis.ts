@@ -149,28 +149,30 @@ export async function analyzeColors(file: File): Promise<ColorInfo> {
   });
 }
 
+// Resize to at most maxDimension and return JPEG base64. Throws (never returns '') when the photo can't be decoded,
+// so callers can say so instead of sending an empty image.
 export async function resizeImageToBase64(file: File, maxDimension = 1200): Promise<string> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    const url = URL.createObjectURL(file);
-
-    img.onload = () => {
-      const canvas = document.createElement('canvas');
-      const scale = Math.min(maxDimension / img.width, maxDimension / img.height, 1);
-      canvas.width = Math.max(1, Math.round(img.width * scale));
-      canvas.height = Math.max(1, Math.round(img.height * scale));
-      const ctx = canvas.getContext('2d')!;
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      URL.revokeObjectURL(url);
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-      resolve(dataUrl.split(',')[1]);
-    };
-
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      resolve('');
-    };
-
-    img.src = url;
-  });
+  let source: ImageBitmap | HTMLImageElement | null = null;
+  try {
+    // createImageBitmap applies EXIF rotation and handles big photos better than <img>
+    source = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  } catch {
+    source = await new Promise<HTMLImageElement | null>(resolve => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+      img.src = url;
+    });
+  }
+  if (!source || !source.width || !source.height) throw new Error('This photo’s format didn’t open. Try a JPEG, or take a screenshot of it.');
+  const scale = Math.min(maxDimension / source.width, maxDimension / source.height, 1);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(source.width * scale));
+  canvas.height = Math.max(1, Math.round(source.height * scale));
+  canvas.getContext('2d')!.drawImage(source, 0, 0, canvas.width, canvas.height);
+  if ('close' in source) source.close();
+  const b64 = canvas.toDataURL('image/jpeg', 0.85).split(',')[1] ?? '';
+  if (!b64) throw new Error('This photo’s format didn’t open. Try a JPEG, or take a screenshot of it.');
+  return b64;
 }

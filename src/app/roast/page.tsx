@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Logo, btnPrimary, btnSecondary, eyebrow, SKILL_LABELS, StatsDeltaChip } from '@/components/ui/kit';
 import { resizeImageToBase64 } from '@/lib/colorAnalysis';
 import { extractExif } from '@/lib/exif';
+import { normalizePhoto } from '@/lib/photoFile';
 import { recordRound, RoundResult } from '@/lib/storage';
 import { setPendingShot, takePendingShot } from '@/lib/me';
 import { PersonaId, SkillScores, TriageQuestion } from '@/types';
@@ -113,10 +114,13 @@ function RoastInner() {
       return;
     }
     if (!f) return;
+    try { f = await normalizePhoto(f); } catch (e) { setDeepError((e as Error).message); setPhase('empty'); return; }
     setFile(f);
     setPhotoUrl(URL.createObjectURL(f));
     // Camera settings are read before the resize (the resize strips them)
-    const [b64, exif] = await Promise.all([resizeImageToBase64(f, 1024), extractExif(f)]);
+    let b64: string, exif: Awaited<ReturnType<typeof extractExif>>;
+    try { [b64, exif] = await Promise.all([resizeImageToBase64(f, 1024), extractExif(f)]); }
+    catch (e) { setDeepError((e as Error).message); setPhase('empty'); return; }
     base64.current = b64;
     const sid = sessionId.current;
 
@@ -234,6 +238,7 @@ function RoastInner() {
       <div className="min-h-dvh flex flex-col px-5 py-5">
         <div className="mb-7"><Logo /></div>
         <h1 className="font-body font-black text-[40px] leading-none tracking-tight mb-8">Get roasted.</h1>
+        {deepError && <p role="alert" className="font-body text-sm text-danger mb-4 -mt-4">{deepError}</p>}
         <div className="flex justify-center">
           <label className="w-60 h-60 rounded-full bg-ink text-panel flex flex-col items-center justify-center gap-2.5 cursor-pointer touch-manipulation active:opacity-80">
             <input type="file" accept="image/*" className="sr-only" onChange={e => { const f = e.target.files?.[0]; if (f) start(f); e.target.value = ''; }} />
@@ -265,8 +270,8 @@ function RoastInner() {
           <img src={photoUrl ?? ''} alt="Your shot" className="w-full max-h-[38dvh] object-cover bg-ink/10" />
           {deep.move && <TargetRing move={deep.move} />}
           <span className="absolute left-3 bottom-3 bg-ink text-panel px-3.5 py-2 flex items-baseline gap-1" style={{ viewTransitionName: 'roast-score' }}>
-            <span className="font-body font-black text-[34px] leading-none">{finalScore?.toFixed(1)}</span>
-            <span className="font-body text-xs text-panel/60">/10</span>
+            <span className="font-body font-black text-[32px] leading-none tabular-nums tracking-tight">{finalScore?.toFixed(1)}</span>
+            <span className="font-body font-bold text-[13px] leading-none text-panel/60 ml-0.5">/10</span>
           </span>
         </div>
         {(adjust?.reason || personalBest) && (
@@ -312,8 +317,9 @@ function RoastInner() {
           </div>
         )}
         <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-controls="more"
-          className="self-start min-h-11 font-body text-[13px] text-ink/60 touch-manipulation">
-          {open ? 'Less' : noNotes ? (more.length ? 'One tiny polish + scores' : 'How the score is made') : `${more.length ? `${more.length} more fix${more.length > 1 ? 'es' : ''} + ` : ''}scores`}
+          className="self-start min-h-11 px-4 rounded-full border-2 border-ink/20 bg-ink/[0.04] flex items-center gap-2 font-body font-black text-[13px] text-ink touch-manipulation">
+          {open ? 'Show less' : noNotes ? (more.length ? 'One tiny polish + the score' : 'How the score is made') : `${more.length ? `${more.length} more fix${more.length > 1 ? 'es' : ''} + ` : ''}the score`}
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform .3s' }}><path d="M6 9l6 6 6-6" /></svg>
         </button>
 
         {round && <StatsDeltaChip before={round.before} after={round.after} />}
@@ -356,9 +362,9 @@ function RoastInner() {
       {/* Below the lifted photo: the score calculating, and the questions */}
       {lifted && <div className="flex flex-col gap-4 pt-5">
         <div className="flex items-center gap-4">
-          <div className="w-[84px] h-[84px] shrink-0 bg-ink text-panel flex items-baseline justify-center pt-4 rise-in" style={{ viewTransitionName: 'roast-score' }}>
+          <div className="min-w-[84px] h-[84px] px-3.5 shrink-0 bg-ink text-panel flex items-center justify-center gap-1 rise-in" style={{ viewTransitionName: 'roast-score' }}>
             {finalReady && finalScore !== null ? (
-              <><span className="font-body font-black text-[40px] leading-none pop-in">{finalScore?.toFixed(1)}</span><span className="font-body text-xs text-panel/60">/10</span></>
+              <span className="flex items-baseline pop-in"><span className="font-body font-black text-[34px] leading-none tabular-nums tracking-tight">{finalScore?.toFixed(1)}</span><span className="font-body font-bold text-[13px] leading-none text-panel/60 ml-0.5">/10</span></span>
             ) : (
               <span className="font-body font-black text-[40px] leading-none text-panel/30 animate-pulse" aria-hidden="true">?</span>
             )}

@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState, useCallback } from 'react';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import { BattleVerdict, BattleMetric, PersonaId } from '@/types';
 import { resizeImageToBase64 } from '@/lib/colorAnalysis';
+import { normalizePhoto } from '@/lib/photoFile';
 import VersusCard from '@/components/battle/VersusCard';
 import ScanOverlay from '@/components/roast/ScanOverlay';
 import { Logo, METRIC_LABELS, btnPrimary, eyebrow } from '@/components/ui/kit';
@@ -112,8 +113,10 @@ function BattlePageInner() {
     return () => clearInterval(t);
   }, [role, battle, fetchBattle]);
 
-  const handleOpponentUpload = useCallback(async (file: File) => {
+  const handleOpponentUpload = useCallback(async (raw: File) => {
     if (submitting || !battle) return;
+    let file: File;
+    try { file = await normalizePhoto(raw); } catch (e) { setSubmitError((e as Error).message); return; }
     setSubmitting(true);
     setMyShotUrl(URL.createObjectURL(file));
     setSubmitError(null);
@@ -135,8 +138,8 @@ function BattlePageInner() {
         // Stay here so they can retry with the same or another photo
         setSubmitError(data.error || 'The Judge tripped up. Try again.');
       }
-    } catch {
-      setSubmitError('Couldn’t send your photo. Try again.');
+    } catch (e) {
+      setSubmitError((e as Error).message?.includes('format') ? (e as Error).message : 'Couldn’t send your photo. Try again.');
     }
     setSubmitting(false);
   }, [id, battle, name, submitting, fetchBattle]);
