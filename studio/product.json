@@ -1206,7 +1206,7 @@
   {
    "id": "evals",
    "title": "Eval agent",
-   "summary": "An independent judge of the Judge: writes its own test cases from photography research, runs them weekly within ₹10, and recommends prompt fixes.",
+   "summary": "An independent judge of the Judge. It checks whether the critic SAW the photo correctly (grounding, defects named, scores move the right way), not whether its taste is right: research shows people only moderately agree on taste, and vision models judge it weakly. Weekly, ₹10 hard cap.",
    "status": "designing",
    "phase": "v2",
    "effort": "2 sessions",
@@ -1216,55 +1216,61 @@
      "id": "brief",
      "label": "Research brief",
      "kind": "data",
-     "note": "critique frameworks, 58 cues, genres, taste science"
+     "note": "5 studies → reports/Photo eval agent research brief.md"
     },
     {
      "id": "cases",
-     "label": "Write eval cases",
-     "kind": "agent",
-     "note": "golden + metamorphic + live samples"
+     "label": "15 case families",
+     "kind": "data",
+     "note": "golden, ruined copies, deliberate breaks, phone artefacts, EXIF traps, India scenes…"
     },
     {
-     "id": "run",
-     "label": "Run the critic",
+     "id": "live",
+     "label": "12 live roasts",
+     "kind": "data",
+     "note": "already paid for, stratified"
+    },
+    {
+     "id": "fresh",
+     "label": "~5 fresh roasts",
      "kind": "code",
-     "note": "same API as users"
-    },
-    {
-     "id": "grade",
-     "label": "Grade each critique",
-     "kind": "agent",
-     "note": "different Gemini tier"
+     "note": "₹0.96 each, rotated weekly"
     },
     {
      "id": "code",
-     "label": "Code checks",
+     "label": "Free code checks",
      "kind": "code",
-     "note": "score drops on ruined copies; grounding; repetition"
+     "note": "score = formula; ruined copy scores lower; renamed = same; blank declines"
+    },
+    {
+     "id": "judge",
+     "label": "Yes/no judge",
+     "kind": "agent",
+     "note": "3.5 Flash-Lite, temp 0, own prompt: grounded? right priority? tone?"
     },
     {
      "id": "budget",
      "label": "₹10 hard stop",
      "kind": "money",
-     "note": "enforced in code"
+     "note": "enforced in code, not the prompt"
+    },
+    {
+     "id": "you",
+     "label": "Your ~30 labels",
+     "kind": "user",
+     "note": "check the judge: true-pass + true-fail rates"
     },
     {
      "id": "report",
      "label": "Weekly report",
      "kind": "screen",
-     "note": "pass rates, worst cases, 1–3 fixes"
+     "note": "pass rate per check, worst 3, 1–3 prompt fixes, spend"
     },
     {
      "id": "golive",
-     "label": "Go live tab",
+     "label": "Go live",
      "kind": "screen",
      "note": "eval badge on each roast"
-    },
-    {
-     "id": "you",
-     "label": "Ashrut labels",
-     "kind": "user",
-     "note": "spot-check ~10/week"
     }
    ],
    "edges": [
@@ -1274,37 +1280,41 @@
     ],
     [
      "cases",
-     "run"
+     "fresh"
     ],
     [
-     "run",
-     "grade"
+     "live",
+     "judge"
     ],
     [
-     "run",
+     "fresh",
      "code"
     ],
     [
-     "grade",
-     "report"
+     "fresh",
+     "judge"
+    ],
+    [
+     "budget",
+     "fresh",
+     "caps"
     ],
     [
      "code",
      "report"
     ],
     [
-     "budget",
-     "run",
-     "caps"
+     "judge",
+     "report"
+    ],
+    [
+     "you",
+     "judge",
+     "calibrates"
     ],
     [
      "report",
      "golive"
-    ],
-    [
-     "you",
-     "grade",
-     "calibrates"
     ]
    ],
    "screens": [
@@ -1356,12 +1366,16 @@
     }
    ],
    "decisions": [
-    "Grader is a different Gemini model from the critic (no self-preference), with yes/no checks per failure mode, not 1–10 scores",
-    "Ruined-copy tests (blur, dark, tilt must score lower) run in code for free",
-    "Ashrut’s labels calibrate the grader; target ~100 labels per failure mode over time"
+    "Test the critic’s eyes before its taste: grounding and defect detection are near-objective (raters agree at ~0.97), aesthetics only moderately (~0.67); VLMs score ~0.5 on aesthetics benchmarks.",
+    "Judge with yes/no checks per failure mode (27 in the rubric), not 1–10 scores; a different Gemini tier from the critic to limit self-preference.",
+    "Most checks are free code: formula matches, concept is in the library, ruined copies drop, renames don’t move the score, blank frames are declined.",
+    "Weekly: ~₹2 judging 12 live roasts + ~₹5 for ~5 fresh cases + reserve. Full 50–100-case sweep (~₹50–100) only when the prompt or model changes.",
+    "Biggest risk found: the weakest-link cap misfiring on deliberate choices (a silhouette read as light 3 caps the photo at 6.5). Families 5 and 8 target it."
    ],
    "risks": [
-    "A ₹10 run is ~10–20 cases: a smoke detector, not a precise measure; do bigger sweeps when the prompt or model changes"
+    "₹10 buys a smoke detector, not a precise measure",
+    "No published data on Gemini favouring its own outputs; measure it with your labels",
+    "Research cost figures assumed ₹0.55/roast; production measured ₹0.96"
    ],
    "node": "evals"
   },
