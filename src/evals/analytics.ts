@@ -6,8 +6,8 @@ const DAY = 864e5;
 let cache: { at: number; data: unknown } | null = null;
 const CACHE_MS = 10 * 60e3; // keep Upstash's free command budget: ~100 commands per refresh, at most every 10 min
 
-export async function productAnalytics(spend30Inr: number, photos: { day: string; n: number }[]) {
-  if (cache && Date.now() - cache.at < CACHE_MS) return { ...(cache.data as object), cachedMinAgo: Math.round((Date.now() - cache.at) / 60e3) };
+export async function productAnalytics(spend30Inr: number, photos: { day: string; n: number }[], fresh = false) {
+  if (!fresh && cache && Date.now() - cache.at < CACHE_MS) return { ...(cache.data as object), cachedMinAgo: Math.round((Date.now() - cache.at) / 60e3) };
   const days = Array.from({ length: 38 }, (_, i) => istDay(Date.now() - i * DAY)); // today first
   const evs = Object.keys(EVENTS) as EventName[];
   const last7 = days.slice(0, 7), last30 = days.slice(0, 30);

@@ -1800,9 +1800,9 @@
   },
   {
    "id": "retention",
-   "title": "Retention tracker",
-   "summary": "Anonymous device id → D1 / D7 / D30 return rates in Go live. Today nothing tells us if people come back.",
-   "status": "idea",
+   "title": "Product analytics",
+   "summary": "Built: anonymous device id + 26 events → DAU/WAU/MAU, stickiness, new users, D1/D7/D30 cohorts, 7-day funnel with drop-offs, feature usage (incl. never used), cost per active user, all in Go live.",
+   "status": "built",
    "phase": "v2",
    "effort": "½ session",
    "cost": "free",

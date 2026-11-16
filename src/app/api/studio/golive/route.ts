@@ -102,7 +102,7 @@ export async function GET(req: NextRequest) {
     const photoCalls: Record<string, number> = { 'roast-deep': 1, battle: 2, compare: 2 };
     const perDay: Record<string, number> = {};
     for (const c of calls) if (c.ok && photoCalls[c.label as string]) perDay[istDay(c.ts)] = (perDay[istDay(c.ts)] ?? 0) + photoCalls[c.label as string];
-    try { product = await productAnalytics(spend30, Object.entries(perDay).map(([d, n]) => ({ day: d, n }))); }
+    try { product = await productAnalytics(spend30, Object.entries(perDay).map(([d, n]) => ({ day: d, n })), req.nextUrl.searchParams.get('fresh') === '1'); }
     catch (e) { product = { error: (e as Error).message }; }
   }
 
