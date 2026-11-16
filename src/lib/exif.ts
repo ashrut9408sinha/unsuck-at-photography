@@ -32,6 +32,9 @@ export async function extractExif(file: File): Promise<ExifData> {
       focalLength: raw.FocalLength ? Math.round(Number(raw.FocalLength)) : undefined,
       camera,
       lens: raw.LensModel?.trim() || undefined,
+      takenAt: raw.DateTimeOriginal instanceof Date
+        ? raw.DateTimeOriginal.toTimeString().slice(0, 5)
+        : undefined,
       hasExif: true,
     };
   } catch {

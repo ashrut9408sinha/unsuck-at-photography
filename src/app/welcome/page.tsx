@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { Logo, btnPrimary } from '@/components/ui/kit';
+import ThemeToggle from '@/components/ui/ThemeToggle';
 import MoveDiagram from '@/components/roast/MoveDiagram';
 import FramingDiagram from '@/components/roast/FramingDiagram';
 import { FTUE_SHOTS, FtueShot } from '@/lib/ftue';
@@ -35,13 +36,14 @@ function Shot({ s, n }: { s: FtueShot; n: number }) {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img data-reveal-photo src={s.src} alt="" loading="lazy" className={`w-full max-h-[56dvh] object-cover ${on ? 'in' : ''}`} />
         <span className={`absolute left-3 bottom-3 bg-ink text-panel px-3.5 py-2 flex items-baseline gap-1 ${on ? 'pop-in' : 'opacity-0'}`} style={{ animationDelay: '700ms' }}>
-          <span className="font-body font-black text-[30px] leading-none">{s.score}</span><span className="font-body text-xs text-panel/60">/10</span>
+          <span className="font-body font-black text-[30px] leading-none">{s.score.toFixed(1)}</span><span className="font-body text-xs text-panel/60">/10</span>
         </span>
       </div>
       <p className="font-display text-[19px] leading-snug" style={{ fontWeight: 500 }}><Words text={s.roast} on={on} /></p>
       <div data-reveal className={`border-l-[3px] border-blast pl-3 py-0.5 ${on ? 'in' : ''}`} style={{ transitionDelay: '500ms' }}>
-        <p className="font-body font-black text-[9px] tracking-[0.12em] uppercase text-blast mb-1">What would make it better →</p>
+        <p className="font-body font-black text-[9px] tracking-[0.12em] uppercase text-blast mb-1">What would make it better{s.concept ? ` · ${s.concept}` : ''} →</p>
         <p className="font-display italic text-sm leading-snug text-ink/70" style={{ fontWeight: 500 }}>{s.fix}</p>
+        {s.more.map((m, i) => <p key={i} className="font-body text-[13px] leading-snug text-ink/65 mt-2"><strong className="text-ink">{m.concept}:</strong> {m.fix}</p>)}
       </div>
       {s.move && <div data-reveal className={on ? 'in' : ''} style={{ transitionDelay: '650ms' }}><MoveDiagram move={s.move} photoUrl={s.src} /></div>}
       {s.frame && <div data-reveal className={on ? 'in' : ''} style={{ transitionDelay: '780ms' }}><FramingDiagram frame={s.frame} photoUrl={s.src} /></div>}
@@ -58,7 +60,7 @@ export default function WelcomePage() {
     <div className="min-h-dvh px-5 pt-5 pb-28">
       <div className="flex items-center justify-between mb-10">
         <Logo href={null} />
-        <Link href="/" onClick={markSeen} className="h-8 px-3.5 rounded-full border-2 border-ink/30 flex items-center font-body font-black text-[10px] tracking-[0.1em] uppercase text-ink/70">Skip</Link>
+        <div className="flex items-center gap-2"><ThemeToggle /><Link href="/" onClick={markSeen} className="h-8 px-3.5 rounded-full border-2 border-ink/30 flex items-center font-body font-black text-[10px] tracking-[0.1em] uppercase text-ink/70">Skip</Link></div>
       </div>
 
       <div ref={heroRef} className="mb-6">

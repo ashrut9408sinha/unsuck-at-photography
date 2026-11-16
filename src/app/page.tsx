@@ -6,6 +6,7 @@ import { useAnalysis } from '@/context/AnalysisContext';
 import VersusCard from '@/components/battle/VersusCard';
 import YourBattles from '@/components/battle/YourBattles';
 import StatsChip from '@/components/summary/StatsChip';
+import ThemeToggle from '@/components/ui/ThemeToggle';
 import { BackButton, Logo, MetricPill, METRIC_LABELS } from '@/components/ui/kit';
 import SwipeAction from '@/components/ui/SwipeAction';
 import ScanOverlay from '@/components/roast/ScanOverlay';
@@ -342,7 +343,7 @@ export default function HomePage() {
 
         <div className="flex-1 min-h-4" />
 
-        <div className="bg-[#FFFDF7] rounded-t-3xl px-5 pt-5 pb-6 flex flex-col gap-3.5">
+        <div className="bg-card rounded-t-3xl px-5 pt-5 pb-6 flex flex-col gap-3.5">
           <p className="font-body font-black text-[22px] tracking-tight">Nice. Now what?</p>
 
           <div className="flex flex-wrap gap-2">
@@ -378,7 +379,7 @@ export default function HomePage() {
     <div className="min-h-dvh flex flex-col px-5 py-5">
       <div className="flex items-center justify-between mb-7">
         <Logo />
-        <StatsChip />
+        <div className="flex items-center gap-2"><ThemeToggle /><StatsChip /></div>
       </div>
 
       <h1 className="font-body font-black leading-none tracking-tight mb-8" style={{ fontSize: 'clamp(36px, 11vw, 44px)' }}>

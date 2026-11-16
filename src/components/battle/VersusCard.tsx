@@ -61,7 +61,7 @@ export default function VersusCard({
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={url} alt={label} className="w-full h-full object-cover" crossOrigin="anonymous" />
                 {won && (
-                  <span className="absolute top-2 right-2 w-7 h-7 rounded-full bg-blast border-2 border-ink flex items-center justify-center font-body font-black text-[11px]" aria-label="Winner">★</span>
+                  <span className="absolute top-2 right-2 w-7 h-7 rounded-full bg-blast text-on-blast border-2 border-ink flex items-center justify-center font-body font-black text-[11px]" aria-label="Winner">★</span>
                 )}
               </div>
               <p className={`${eyebrow} mt-1.5 ${won || mine === slot ? 'text-blast' : 'text-ink/45'} truncate`}>{label}</p>

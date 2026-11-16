@@ -9,7 +9,7 @@ const pg = await ctx.newPage();
 const errs = []; pg.on('pageerror', e => errs.push(String(e))); pg.on('console', m => m.type() === 'error' && errs.push(m.text()));
 const t0 = Date.now(); const at = () => ((Date.now() - t0) / 1000).toFixed(1) + 's';
 const shot = async n => { await pg.screenshot({ path: out + n + '.png' }); console.log(at(), n); };
-if (live) { await pg.goto('http://localhost:3000/roast'); await pg.setInputFiles('input[type=file]', live); }
+if (live) { await pg.goto('http://localhost:3000/welcome'); await pg.evaluate(() => localStorage.setItem('unsuck_intro_seen', '1')); await pg.goto('http://localhost:3000/roast'); await pg.setInputFiles('input[type=file]', live); }
 else await pg.goto('http://localhost:3000/roast?demo=1');
 await pg.waitForTimeout(800); await shot('1-looking');
 await pg.waitForFunction(() => document.body.innerText.includes(' ') && document.querySelector('[aria-live=polite]'), null, { timeout: 30000 });

@@ -24,7 +24,7 @@ export const SKILL_LABELS: Record<keyof SkillScores, string> = {
 };
 
 export const btnPrimary =
-  'w-full h-14 rounded-full bg-blast text-ink flex items-center justify-center gap-2 font-body font-black text-base uppercase tracking-wide touch-manipulation active:opacity-80 disabled:opacity-40 focus-visible:outline focus-visible:outline-4 focus-visible:outline-ink/40 focus-visible:outline-offset-2';
+  'w-full h-14 rounded-full bg-blast text-on-blast flex items-center justify-center gap-2 font-body font-black text-base uppercase tracking-wide touch-manipulation active:opacity-80 disabled:opacity-40 focus-visible:outline focus-visible:outline-4 focus-visible:outline-ink/40 focus-visible:outline-offset-2';
 
 export const btnSecondary =
   'w-full h-[52px] rounded-full border border-ink/35 text-ink flex items-center justify-center font-body font-black text-sm uppercase tracking-wide touch-manipulation active:bg-ink/5 disabled:opacity-40';

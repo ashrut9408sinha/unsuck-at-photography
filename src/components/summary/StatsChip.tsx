@@ -23,11 +23,11 @@ export default function StatsChip() {
   return (
     <Link href="/stats" aria-label={now === null ? 'Your stats' : `Your score ${now.toFixed(1)}, ${delta >= 0 ? 'up' : 'down'} ${Math.abs(delta)} since you started`}
       className="h-10 pl-1.5 pr-3.5 rounded-full bg-ink text-panel flex items-center gap-2 touch-manipulation">
-      <span className="h-7 min-w-7 px-1.5 rounded-full bg-blast text-ink flex items-center justify-center font-body font-black text-[13px] tabular-nums">
+      <span className="h-7 min-w-7 px-1.5 rounded-full bg-blast text-on-blast flex items-center justify-center font-body font-black text-[13px] tabular-nums">
         {now === null ? '–' : now.toFixed(1)}
       </span>
       <span className="font-body font-black text-[11px] tracking-[0.08em] uppercase">
-        {now === null ? 'Your stats' : delta > 0 ? <span className="text-[#8BD48E]">▲ {delta}</span> : delta < 0 ? <span className="text-[#F2A08A]">▼ {Math.abs(delta)}</span> : 'You'}
+        {now === null ? 'Your stats' : delta > 0 ? <span className="text-up">▲ {delta}</span> : delta < 0 ? <span className="text-down">▼ {Math.abs(delta)}</span> : 'You'}
       </span>
       <span aria-hidden="true" className="text-panel/60">›</span>
     </Link>

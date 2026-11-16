@@ -5,7 +5,7 @@ const exe = ['/Applications/Brave Browser.app/Contents/MacOS/Brave Browser', '/A
 const br = await chromium.launch({ executablePath: exe, headless: true });
 const pg = await (await br.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })).newPage();
 const errs = []; pg.on('pageerror', e => errs.push(String(e)));
-await pg.goto('http://localhost:3000/'); await pg.setInputFiles('input[type=file]', a); await pg.waitForSelector('text=Nice. Now what?');
+await pg.goto('http://localhost:3000/welcome'); await pg.evaluate(() => localStorage.setItem('unsuck_intro_seen', '1')); await pg.goto('http://localhost:3000/'); await pg.setInputFiles('input[type=file]', a); await pg.waitForSelector('text=Nice. Now what?');
 const knob = pg.locator('button[aria-label="Swipe to compare"]'); const kb = await knob.boundingBox(); const tr = await knob.locator('..').boundingBox();
 const chooser = pg.waitForEvent('filechooser', { timeout: 5000 });
 await pg.mouse.move(kb.x + kb.width / 2, kb.y + kb.height / 2); await pg.mouse.down();

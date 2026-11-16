@@ -6,6 +6,8 @@ export interface ExifData {
   focalLength?: number;
   camera?: string;
   lens?: string;
+  // Local time the photo was taken, e.g. "18:42", so the Judge can talk about the light
+  takenAt?: string;
   hasExif: boolean;
 }
 

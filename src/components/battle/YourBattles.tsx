@@ -67,7 +67,7 @@ export default function YourBattles() {
               <span className="font-body text-xs text-ink/55 truncate">{sub}</span>
             </span>
             {b.resolved ? (
-              <span className="shrink-0 bg-blast rounded-full px-3 py-1.5 font-body font-black text-[11px] tracking-wide uppercase">Result in →</span>
+              <span className="shrink-0 bg-blast text-on-blast rounded-full px-3 py-1.5 font-body font-black text-[11px] tracking-wide uppercase">Result in →</span>
             ) : (
               <span className="shrink-0 border border-ink/25 rounded-full px-3 py-[5px] font-body font-black text-[11px] tracking-wide uppercase text-ink/55">Waiting</span>
             )}

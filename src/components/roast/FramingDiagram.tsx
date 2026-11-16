@@ -11,7 +11,7 @@ export default function FramingDiagram({ frame, photoUrl }: { frame: RoastFrame;
       <div className="relative w-[120px] h-[120px] shrink-0 overflow-hidden rounded-xl bg-ink/10" role="img" aria-label={`Suggested crop: ${frame.technique}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {photoUrl && <img src={photoUrl} alt="" className="absolute inset-0 w-full h-full object-cover" />}
-        <span className="absolute rounded-[3px] border-2 border-panel frame-in" style={{ ...vars, boxShadow: '0 0 0 200px rgba(22,19,15,.55)' }} aria-hidden="true">
+        <span className="absolute rounded-[3px] border-2 border-on-scrim frame-in" style={{ ...vars, boxShadow: '0 0 0 200px rgba(22,19,15,.55)' }} aria-hidden="true">
           {/* rule-of-thirds guides inside the crop */}
           <span className="absolute inset-0 frame-thirds" />
         </span>

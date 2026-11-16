@@ -8,7 +8,7 @@ const mk = async () => { const c = await b.newContext({ viewport: { width: 390, 
 const me = await mk(), friend = await mk();
 const shot = (p, n) => p.screenshot({ path: out + n + '.png' });
 
-await me.goto('http://localhost:3000/'); await me.evaluate(() => localStorage.setItem('unsuck_name', 'Ashrut')); await me.reload();
+await me.goto('http://localhost:3000/'); await me.evaluate(() => { localStorage.setItem('unsuck_name', 'Ashrut'); localStorage.setItem('unsuck_intro_seen', '1'); }); await me.reload();
 await shot(me, '1-home');
 await me.setInputFiles('input[type=file]', shotA); await me.waitForSelector('text=Nice. Now what?'); await me.waitForTimeout(600); await shot(me, '2-now-what');
 

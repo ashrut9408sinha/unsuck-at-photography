@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'No photo' }, { status: 400 });
       }
       if (body.action === 'fast') return NextResponse.json(await roastFast(body.base64, persona));
-      const deep = await roastDeep(body.base64, persona);
+      const deep = await roastDeep(body.base64, persona, body.exif && typeof body.exif === 'object' ? body.exif : undefined);
       after(() => trackPhoto(sessionId));
       return NextResponse.json(deep);
     }

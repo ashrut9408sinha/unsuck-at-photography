@@ -1,6 +1,7 @@
 import { GoogleGenerativeAI, Part, GenerationConfig, UsageMetadata } from '@google/generative-ai';
 import { ImageAnalysis, PatternReport, ExifData, ColorInfo, BrightnessZone, Intent, PersonaId, TriageResult, TriageQuestion, BattleMetric, BattleVerdict, MatchMode, SkillScores } from '@/types';
 import { getPersona } from '@/lib/personas';
+import { PHOTO_CONCEPTS } from '@/lib/photoConcepts';
 
 const genAI = new GoogleGenerativeAI(process.env.GOOGLE_API_KEY!);
 
@@ -436,6 +437,17 @@ export async function triagePhoto(base64: string): Promise<TriageResult> {
   };
 }
 
+// One scale everywhere (roast, battle, compare), so the stats profile never blends two different rulers.
+export const SCORE_ANCHORS = `SCALE (use the WHOLE range; this is not school marks, 7 is not "average"):
+1-3 = a mistake: unreadable, badly blurred by accident, nothing to look at.
+4-5 = a typical phone snapshot: the subject is there, nothing was chosen.
+6-7 = a good shot friends would like: a clear subject and at least one deliberate choice.
+8 = deliberate and strong: worth printing or posting proudly.
+9 = portfolio quality: moment, light and frame all working together.
+10 = rare, iconic.
+Calibrate: most phone photos are 4-5. If you would hang this photo in an exhibition or print it, its strong criteria are 8-9, not 7. Do not hedge everything toward 6-7.
+Judge technique against what the photo is going for: a silhouette is meant to be dark, black-and-white is marked on tone not colour, deliberate blur or grain is a choice, not a flaw. Mark down only what works against the photo's own intent.`;
+
 // Shared by battle and compare. Scores are absolute photo quality — never bent by the
 // round's metric — because they feed each player's long-running stats pentagon.
 const PAIR_SCORES_SCHEMA = `  "fixA": <one specific next-time fix for Photo A, naming what to change, under 20 words>,
@@ -448,6 +460,7 @@ const PAIR_SCORES_SCHEMA = `  "fixA": <one specific next-time fix for Photo A, n
     "creativity": [<A 1-10>, <B 1-10>]
   }
   (microScores rate each photo's absolute quality on that skill, independent of who wins — even when the round rewards the worse photo, score honestly)
+${SCORE_ANCHORS}
   (All text fields are plain text — no markdown, no asterisks)`;
 
 const BATTLE_SYSTEM_PROMPT = `You are judging a head-to-head photo battle between two photographers. Photo A is the first image, Photo B is the second image. Both players read the same verdict, so never say "you".
@@ -581,9 +594,26 @@ export interface RoastFrame {
   why: string;
 }
 
+// The roast score is a formula over six criteria, computed here, never a single number the model picks.
+// Moment (subject, timing, feeling) is what separates good photos from snapshots, so it weighs most.
+import { SCORE_WEIGHTS, WEAKEST_LINK_GAP } from '@/lib/scoreWeights';
+export { SCORE_WEIGHTS };
+export type Criteria = Record<keyof typeof SCORE_WEIGHTS, number>;
+
+// Weakest link: a photo can't score more than WEAKEST_LINK_GAP above its worst criterion (an accidental blur caps it).
+
+export function scoreFrom(c: Criteria): number {
+  const keys = Object.keys(SCORE_WEIGHTS) as (keyof Criteria)[];
+  const weighted = keys.reduce((sum, k) => sum + SCORE_WEIGHTS[k] * c[k], 0);
+  const cap = Math.min(...keys.map(k => c[k])) + WEAKEST_LINK_GAP;
+  return Math.round(Math.min(weighted, cap) * 10) / 10;
+}
+
 export interface RoastDeep {
-  score: number;
-  fixes: Array<{ observation: string; fix: string }>;
+  score: number; // = scoreFrom(criteria), one decimal
+  criteria?: Criteria;
+  praise?: string; // what's genuinely working, one specific sentence
+  fixes: Array<{ observation: string; fix: string; concept?: string }>;
   skills: SkillScores;
   move?: RoastMove;
   frame?: RoastFrame;
@@ -630,24 +660,40 @@ Ask 1 or 2 questions, only where the answer would change the verdict (was the bl
 
 const ROAST_DEEP_PROMPT = `Critique one photo. Return ONLY JSON, plain text, no markdown:
 {
-  "score": <integer 1-10, absolute quality>,
+  "praise": <ONE specific sentence on what genuinely works in THIS photo>,
+  "criteria": {
+    "moment": <1-10: subject, timing, feeling: is there something worth looking at, caught at the right time?>,
+    "composition": <1-10: framing, placement, what is in and out of the frame>,
+    "light": <1-10: exposure and quality of light, judged against the intent>,
+    "color": <1-10: colour or tone (for black-and-white: tonal range)>,
+    "sharpness": <1-10: focus where it matters, judged against the intent>,
+    "creativity": <1-10: point of view, an unexpected choice>
+  },
   "fixes": [
-    {"observation": <ONE sentence starting "The" or "Your", naming a SPECIFIC visible element>, "fix": <ONE sentence, a physical action about that element>},
-    {"observation": ..., "fix": ...},
-    {"observation": ..., "fix": ...}
+    {"concept": <the concept name from the library, e.g. "Backlight", "Mergers", "Motion blur">, "observation": <ONE sentence starting "The" or "Your", naming a SPECIFIC visible element>, "fix": <ONE sentence, a physical action about that element>},
+    {"concept": ..., "observation": ..., "fix": ...},
+    {"concept": ..., "observation": ..., "fix": ...}
   ],
-  "skills": {"composition": <1-10>, "exposure": <1-10>, "color": <1-10>, "sharpness": <1-10>, "creativity": <1-10>},
   "move": {"action": <"step"|"crouch"|"rise"|"closer"|"back"|"tilt"|"rotate"|"wait"|"edit">, "dir": <"left"|"right"|"up"|"down"|"cw"|"ccw"|"none">, "target": [<x 0-1>, <y 0-1>]},
   "frame": {"crop": [<x 0-1>, <y 0-1>, <width 0-1>, <height 0-1>], "technique": <"fill the frame"|"rule of thirds"|"leading lines"|"frame within a frame"|"negative space"|"symmetry"|"cut the clutter"|"level horizon">, "why": <under 12 words: what the better framing does>}
 }
 Most important fix first. Never generic ("improve composition", "better light").
+If the photo is genuinely strong (you'd score its criteria 8+), do NOT invent problems: return 0 or 1 fix (a small polish only), and say so in "praise". Omit "move" and "frame" when there is nothing to move or crop.
+Otherwise the three fixes come from THREE DIFFERENT areas of the library below (e.g. one composition, one light or exposure, one moment or editing). Pick what THIS photo needs most, not the usual suspects; framing is not always the answer.
+If camera settings are given, use them: name the setting when it explains a problem (a slow shutter for the blur, high ISO for the grain, the time of day for the light).
+
+CONCEPT LIBRARY (area, concept: what to look for → kind of fix):
+${PHOTO_CONCEPTS}
+
+Score every criterion on this scale, independently:
+${SCORE_ANCHORS}
 "move" is how the photographer physically moves for the FIRST fix (step = sideways, crouch/rise = height, closer/back = distance, tilt = aim the lens up/down, rotate = level the frame, wait = for a moment, edit = fix it afterwards). "target" is where in the frame the element named in the first fix sits.
 "frame" is the best crop of THIS photo (what is taking too much space, what to cut, where the subject should sit). Crop box from the top-left, at least 0.4 wide and tall.`;
 
 const ROAST_ADJUST_PROMPT = `A photo was scored before the photographer told us what they were going for. Re-score it with their answers.
 If a "flaw" was intentional and works, the score can rise by 1. If it was intentional but still doesn't work, keep it. If they say it was an accident, keep or drop by 1.
 Never move more than 1 point. Return ONLY JSON:
-{"score": <integer 1-10>, "reason": <under 8 words, e.g. "You meant the blur, and it works.">}`;
+{"score": <number, one decimal, within 1 of the given score>, "reason": <under 8 words, e.g. "You meant the blur, and it works.">}`;
 
 const clampScore = (v: unknown, d = 5) => Math.min(10, Math.max(1, Math.round(Number(v) || d)));
 
@@ -668,17 +714,33 @@ export async function roastFast(base64: string, persona?: PersonaId): Promise<Ro
   };
 }
 
-export async function roastDeep(base64: string, persona?: PersonaId): Promise<RoastDeep> {
+function describeSettings(exif?: ExifData & { takenAt?: string }): string {
+  if (!exif?.hasExif) return 'No camera settings (screenshot or stripped).';
+  const parts = [
+    exif.shutterSpeed && `shutter ${exif.shutterSpeed}`, exif.iso && `ISO ${exif.iso}`, exif.aperture && `f/${exif.aperture}`,
+    exif.focalLength && `${exif.focalLength}mm`, exif.camera, exif.takenAt && `taken ${exif.takenAt}`,
+  ].filter(Boolean);
+  return parts.length ? `Camera settings: ${parts.join(', ')}.` : 'No camera settings.';
+}
+
+export async function roastDeep(base64: string, persona?: PersonaId, exif?: ExifData & { takenAt?: string }): Promise<RoastDeep> {
   const system = `${getPersona(persona).systemPreamble}\n\n${ROAST_DEEP_PROMPT}`;
   const text = await generate('roast-deep', ROAST_DEEP_MODEL, system, 'low',
-    [{ inlineData: { mimeType: 'image/jpeg', data: base64 } }, { text: 'Return the JSON.' }]);
+    [{ inlineData: { mimeType: 'image/jpeg', data: base64 } }, { text: `${describeSettings(exif)}\nReturn the JSON.` }]);
   const p = safeParse(text);
   if (!p) throw new Error('roast-deep: unparseable response');
-  const sk = (p.skills ?? {}) as Record<string, unknown>;
+  const cr = (p.criteria ?? {}) as Record<string, unknown>;
+  const criteria = Object.fromEntries((Object.keys(SCORE_WEIGHTS) as (keyof Criteria)[]).map(k => [k, clampScore(cr[k])])) as Criteria;
   return {
-    score: clampScore(p.score),
-    fixes: normalizeImprovements(Array.isArray(p.fixes) ? p.fixes : []).slice(0, 3),
-    skills: Object.fromEntries(SKILLS.map(k => [k, clampScore(sk[k])])) as SkillScores,
+    score: scoreFrom(criteria),
+    criteria,
+    praise: typeof p.praise === 'string' ? p.praise.slice(0, 200) : undefined,
+    fixes: (Array.isArray(p.fixes) ? p.fixes : []).slice(0, 3).map(f => ({
+      ...normalizeImprovements([f])[0],
+      concept: typeof (f as { concept?: unknown })?.concept === 'string' ? String((f as { concept: string }).concept).slice(0, 30) : undefined,
+    })).filter((f, i) => f.fix || i === 0),
+    // The five stats skills stay as they were; light is what the pentagon calls exposure
+    skills: { composition: criteria.composition, exposure: criteria.light, color: criteria.color, sharpness: criteria.sharpness, creativity: criteria.creativity },
     move: parseMove(p.move),
     frame: parseFrame(p.frame),
   };
@@ -688,9 +750,10 @@ export async function roastAdjust(deep: RoastDeep, answers: Array<{ question: st
   const body = JSON.stringify({ score: deep.score, roastLine, topFix: deep.fixes[0], answers });
   const text = await generate('roast-adjust', ROAST_FAST_MODEL, ROAST_ADJUST_PROMPT, 'low', body, 1);
   const p = safeParse(text);
-  const score = clampScore(p?.score, deep.score);
+  const want = Number(p?.score);
+  const score = Number.isFinite(want) ? Math.min(10, Math.max(1, Math.min(deep.score + 1, Math.max(deep.score - 1, want)))) : deep.score;
   return {
-    score: Math.abs(score - deep.score) > 1 ? deep.score + Math.sign(score - deep.score) : score,
+    score: Math.round(score * 10) / 10,
     reason: typeof p?.reason === 'string' ? p.reason : '',
   };
 }

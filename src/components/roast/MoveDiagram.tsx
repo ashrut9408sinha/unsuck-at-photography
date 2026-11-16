@@ -54,7 +54,7 @@ export default function MoveDiagram({ move, photoUrl }: { move: RoastMove; photo
         ) : (
           // The viewfinder: everything outside it is dimmed, and it moves the way you should
           <span
-            className={`absolute left-[18%] top-[18%] w-[64%] h-[64%] rounded-[3px] border-2 border-panel mv ${a.cls}`}
+            className={`absolute left-[18%] top-[18%] w-[64%] h-[64%] rounded-[3px] border-2 border-on-scrim mv ${a.cls}`}
             style={{ ...a.vars, boxShadow: '0 0 0 200px rgba(22,19,15,.5)' } as React.CSSProperties}
             aria-hidden="true"
           >

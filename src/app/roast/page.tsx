@@ -5,10 +5,12 @@ import { flushSync } from 'react-dom';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Logo, btnPrimary, btnSecondary, eyebrow, SKILL_LABELS, StatsDeltaChip } from '@/components/ui/kit';
 import { resizeImageToBase64 } from '@/lib/colorAnalysis';
+import { extractExif } from '@/lib/exif';
 import { recordRound, RoundResult } from '@/lib/storage';
 import { setPendingShot, takePendingShot } from '@/lib/me';
 import { PersonaId, SkillScores, TriageQuestion } from '@/types';
-import type { RoastFrame, RoastMove } from '@/lib/claude';
+import type { Criteria, RoastFrame, RoastMove } from '@/lib/claude';
+import { SCORE_WEIGHTS } from '@/lib/scoreWeights';
 import FramingDiagram from '@/components/roast/FramingDiagram';
 import MoveDiagram, { TargetRing } from '@/components/roast/MoveDiagram';
 import ScanOverlay from '@/components/roast/ScanOverlay';
@@ -19,7 +21,7 @@ import ScanOverlay from '@/components/roast/ScanOverlay';
 //   → the final score lands (answers can move it ±1, with a reason) → the card.
 
 interface Fast { roastLine: string; questions: TriageQuestion[] }
-interface Deep { score: number; fixes: Array<{ observation: string; fix: string }>; skills: SkillScores; move?: RoastMove; frame?: RoastFrame }
+interface Deep { score: number; criteria?: Criteria; praise?: string; fixes: Array<{ observation: string; fix: string; concept?: string }>; skills: SkillScores; move?: RoastMove; frame?: RoastFrame }
 interface Adjust { score: number; reason: string }
 type Phase = 'empty' | 'looking' | 'line' | 'lift' | 'card';
 
@@ -41,13 +43,13 @@ function BlurWords({ text, step = WORD_MS }: { text: string; step?: number }) {
 const DEMO = {
   fast: { roastLine: 'Bro’s neck got VIP tickets to this road trip while the Kia steering wheel just wants to drive.', questions: [{ text: 'Were you trying to capture the landscape in the side mirror or your friend’s beard angle?', options: ['The mirror view', 'A candid passenger shot', 'Total accident'] }] },
   editor: 'Shoulder takes half. Mirror holds the story. Crop to it.',
-  deep: { score: 5, move: { action: 'step', dir: 'left', target: [0.82, 0.62] } as RoastMove,
+  deep: { score: 5.4, criteria: { moment: 6, composition: 4, light: 6, color: 6, sharpness: 5, creativity: 6 }, move: { action: 'step', dir: 'left', target: [0.82, 0.62] } as RoastMove,
     frame: { crop: [0.12, 0.08, 0.6, 0.62], technique: 'frame within a frame', why: 'Let the window and mirror hold the scene, not the shoulder.' } as RoastFrame, skills: { composition: 5, exposure: 5, color: 5, sharpness: 6, creativity: 6 }, fixes: [
     { observation: 'Your driver’s dark blue shirt and out-of-focus shoulder are swallowing the entire right half of the frame.', fix: 'Shift your camera six inches to the left and forward so the shoulder becomes a framing edge, not the main event.' },
     { observation: 'The shiny Kia logo on the steering wheel is begging for a sponsorship deal in the bottom left.', fix: 'Tilt the lens up just enough to crop out the centre of the wheel while keeping the top rim.' },
     { observation: 'The hilltop temple and palm trees look washed out through the window glass.', fix: 'Roll the window down before you shoot, or nudge Dehaze and Contrast up when you edit.' },
   ] },
-  adjust: (a: string) => (a.toLowerCase().includes('mirror') ? { score: 6, reason: 'You meant the mirror, and it works.' } : { score: 5, reason: 'Fair. The shoulder still wins the frame.' }),
+  adjust: (a: string) => (a.toLowerCase().includes('mirror') ? { score: 6.2, reason: 'You meant the mirror, and it works.' } : { score: 5.4, reason: 'Fair. The shoulder still wins the frame.' }),
 };
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
@@ -95,6 +97,7 @@ function RoastInner() {
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [open, setOpen] = useState(false);
   const [round, setRound] = useState<RoundResult | null>(null);
+  const [personalBest, setPersonalBest] = useState(false);
 
   // ── Start: from a handed-over shot, a picked file, or the demo ─────────
   const start = useCallback(async (f: File | null) => {
@@ -112,7 +115,8 @@ function RoastInner() {
     if (!f) return;
     setFile(f);
     setPhotoUrl(URL.createObjectURL(f));
-    const b64 = await resizeImageToBase64(f, 1024);
+    // Camera settings are read before the resize (the resize strips them)
+    const [b64, exif] = await Promise.all([resizeImageToBase64(f, 1024), extractExif(f)]);
     base64.current = b64;
     const sid = sessionId.current;
 
@@ -121,7 +125,7 @@ function RoastInner() {
       .catch(() => { if (sid === sessionId.current) setFastFailed(true); });
 
     Promise.race([
-      post<Deep>({ action: 'deep', base64: b64, persona: 'friend', sessionId: sid }),
+      post<Deep>({ action: 'deep', base64: b64, exif, persona: 'friend', sessionId: sid }),
       wait(DEEP_TIMEOUT_MS).then(() => { throw new Error('The Judge is taking too long.'); }),
     ])
       .then(r => { if (sid === sessionId.current) setDeep(r); })
@@ -167,27 +171,37 @@ function RoastInner() {
     return () => { live = false; };
   }, [deep, questionsDone, answers, adjustDone, demo, fast]);
 
-  const finalReady = !!deep && questionsDone && (answers.length === 0 || adjustDone);
+  // The score shows as soon as the critique is in; an answer (if given) re-scores it first. Questions never block.
+  const finalReady = !!deep && (!questionsDone || answers.length === 0 || adjustDone);
   const finalScore = adjust?.score ?? deep?.score ?? null;
 
   // Fold the round into the stats once, from the final result
   useEffect(() => {
     if (!finalReady || !deep || round || demo) return;
+    // Personal best: beats every earlier roast on this device (the first roast sets the bar)
+    try {
+      const prev = Number(localStorage.getItem('unsuck_best_roast'));
+      const now = adjust?.score ?? deep.score;
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (prev && now > prev) setPersonalBest(true);
+      if (!prev || now > prev) localStorage.setItem('unsuck_best_roast', String(now));
+    } catch { /* storage blocked */ }
     setRound(recordRound({
       id: `roast:${sessionId.current}`,
       kind: 'roast',
       scores: deep.skills,
       homework: deep.fixes.map(f => f.fix).slice(0, 3),
     }));
-  }, [finalReady, deep, round, demo]);
+  }, [finalReady, deep, round, demo, adjust]);
 
   // Auto-advance once the score has landed and nobody is mid-question
   const lifting = phase === 'lift' || (phase === 'looking' && fastFailed && (!!deep || !!deepError));
   useEffect(() => {
     if (!lifting || !finalReady) return;
-    const t = setTimeout(() => withTransition(() => setPhase('card'), reduced), 2600);
+    // Answered or skipped: move on quickly. Question still open: give them a few seconds to tap it.
+    const t = setTimeout(() => withTransition(() => setPhase('card'), reduced), questionsDone ? 2600 : 7000);
     return () => clearTimeout(t);
-  }, [lifting, finalReady, reduced]);
+  }, [lifting, finalReady, reduced, questionsDone]);
 
   const answer = (a: string | null) => {
     const q = questions[qIndex];
@@ -232,7 +246,10 @@ function RoastInner() {
   }
 
   if (phase === 'card' && deep) {
-    const [top, ...more] = deep.fixes;
+    // A strong photo gets no notes: praise up front, any polish behind a tap
+    const noNotes = (finalScore ?? 0) >= 8 || deep.fixes.length === 0;
+    const top = noNotes ? undefined : deep.fixes[0];
+    const more = noNotes ? deep.fixes : deep.fixes.slice(1);
     return (
       <div className="min-h-dvh flex flex-col gap-3.5 px-5 py-5">
         <div className="flex items-center justify-between">
@@ -248,32 +265,55 @@ function RoastInner() {
           <img src={photoUrl ?? ''} alt="Your shot" className="w-full max-h-[38dvh] object-cover bg-ink/10" />
           {deep.move && <TargetRing move={deep.move} />}
           <span className="absolute left-3 bottom-3 bg-ink text-panel px-3.5 py-2 flex items-baseline gap-1" style={{ viewTransitionName: 'roast-score' }}>
-            <span className="font-body font-black text-[34px] leading-none">{finalScore}</span>
+            <span className="font-body font-black text-[34px] leading-none">{finalScore?.toFixed(1)}</span>
             <span className="font-body text-xs text-panel/60">/10</span>
           </span>
         </div>
-        {adjust?.reason && <p className={`${eyebrow} text-ink/50 -mt-1.5`}>{adjust.reason}</p>}
+        {(adjust?.reason || personalBest) && (
+          <p className={`${eyebrow} text-ink/50 -mt-1.5 flex items-center gap-2`}>
+            {personalBest && <span className="bg-blast text-on-blast rounded-full px-2.5 py-1 pop-in">★ Personal best</span>}
+            {adjust?.reason}
+          </p>
+        )}
 
         {line && <p className="font-display text-[19px] leading-snug rise-in" style={{ fontWeight: 500, animationDelay: '120ms' }}>{line}</p>}
+        {noNotes && (
+          <div className="bg-ink/[0.05] rounded-2xl p-4 rise-in" style={{ animationDelay: '220ms' }}>
+            <p className="font-body font-black text-[17px]">No notes on this one.</p>
+            {deep.praise && <p className="font-display text-[15px] leading-snug text-ink/70 mt-1" style={{ fontWeight: 500 }}>{deep.praise}</p>}
+          </div>
+        )}
+        {!noNotes && deep.praise && <p className="font-body text-[13px] leading-snug text-ink/60 -mt-1.5 rise-in" style={{ animationDelay: '180ms' }}><strong className="text-ink">Working:</strong> {deep.praise}</p>}
 
         {top && (
           <div className="border-l-[3px] border-blast pl-3 py-0.5 rise-in" style={{ animationDelay: '220ms' }}>
-            <p className={`${eyebrow} text-[9px] text-blast mb-1`}>Fix this first →</p>
+            <p className={`${eyebrow} text-[9px] text-blast mb-1`}>Fix this first{top.concept ? ` · ${top.concept}` : ''} →</p>
             <p className="font-display italic text-sm leading-snug text-ink/65" style={{ fontWeight: 500 }}>{top.fix}</p>
           </div>
         )}
-        {deep.move && <div className="rise-in" style={{ animationDelay: '320ms' }}><MoveDiagram move={deep.move} photoUrl={photoUrl ?? ''} /></div>}
-        {deep.frame && <div className="rise-in" style={{ animationDelay: '420ms' }}><FramingDiagram frame={deep.frame} photoUrl={photoUrl ?? ''} /></div>}
+        {!noNotes && deep.move && <div className="rise-in" style={{ animationDelay: '320ms' }}><MoveDiagram move={deep.move} photoUrl={photoUrl ?? ''} /></div>}
+        {!noNotes && deep.frame && <div className="rise-in" style={{ animationDelay: '420ms' }}><FramingDiagram frame={deep.frame} photoUrl={photoUrl ?? ''} /></div>}
 
         {open && (
           <div id="more" className="flex flex-col gap-2 font-body text-[13px] leading-snug text-ink/75">
-            {more.map((f, i) => <p key={i}><strong>{i === 0 ? 'Then:' : 'And:'}</strong> {f.fix}</p>)}
-            <p className="text-ink/55">{(Object.keys(SKILL_LABELS) as (keyof SkillScores)[]).map(k => `${SKILL_LABELS[k]} ${deep.skills[k]}`).join(' · ')}</p>
+            {more.map((f, i) => <p key={i}><strong>{f.concept || (i === 0 ? 'Then' : 'And')}:</strong> {f.fix}</p>)}
+            {deep.criteria ? (
+              <div className="mt-1 bg-ink/[0.05] rounded-xl p-3 font-body text-xs text-ink/70">
+                <p className="font-black text-[10px] tracking-[0.12em] uppercase text-ink/50 mb-1.5">How the score is made</p>
+                {(Object.keys(SCORE_WEIGHTS) as (keyof Criteria)[]).map(k => (
+                  <p key={k} className="flex justify-between tabular-nums"><span className="capitalize">{k}</span><span>{deep.criteria![k]} × {Math.round(SCORE_WEIGHTS[k] * 100)}%</span></p>
+                ))}
+                <p className="flex justify-between font-black text-ink border-t border-ink/15 mt-1.5 pt-1.5"><span>Score</span><span>{deep.score.toFixed(1)}{adjust ? ` → ${adjust.score.toFixed(1)} after your answer` : ''}</span></p>
+                <p className="text-[11px] text-ink/50 mt-1">Capped at 3.5 above the weakest criterion, so one accident can’t hide.</p>
+              </div>
+            ) : (
+              <p className="text-ink/55">{(Object.keys(SKILL_LABELS) as (keyof SkillScores)[]).map(k => `${SKILL_LABELS[k]} ${deep.skills[k]}`).join(' · ')}</p>
+            )}
           </div>
         )}
         <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-controls="more"
           className="self-start min-h-11 font-body text-[13px] text-ink/60 touch-manipulation">
-          {open ? 'Less' : `${more.length ? `${more.length} more fix${more.length > 1 ? 'es' : ''} + ` : ''}scores`}
+          {open ? 'Less' : noNotes ? (more.length ? 'One tiny polish + scores' : 'How the score is made') : `${more.length ? `${more.length} more fix${more.length > 1 ? 'es' : ''} + ` : ''}scores`}
         </button>
 
         {round && <StatsDeltaChip before={round.before} after={round.after} />}
@@ -305,8 +345,8 @@ function RoastInner() {
         {phase === 'looking' && <ScanOverlay />}
 
         {(phase === 'line' || lifted) && line && (
-          <div className="absolute inset-x-0 bottom-0 p-4 pt-16 bg-gradient-to-t from-ink/85 via-ink/50 to-transparent">
-            <p className="font-display text-panel text-[20px] leading-snug" style={{ fontWeight: 500 }} aria-live="polite">
+          <div className="absolute inset-x-0 bottom-0 p-4 pt-16 bg-gradient-to-t from-scrim/85 via-scrim/50 to-transparent">
+            <p className="font-display text-on-scrim text-[20px] leading-snug" style={{ fontWeight: 500 }} aria-live="polite">
               {lifted || reduced ? line : <BlurWords text={line} />}
             </p>
           </div>
@@ -318,7 +358,7 @@ function RoastInner() {
         <div className="flex items-center gap-4">
           <div className="w-[84px] h-[84px] shrink-0 bg-ink text-panel flex items-baseline justify-center pt-4 rise-in" style={{ viewTransitionName: 'roast-score' }}>
             {finalReady && finalScore !== null ? (
-              <><span className="font-body font-black text-[40px] leading-none pop-in">{finalScore}</span><span className="font-body text-xs text-panel/60">/10</span></>
+              <><span className="font-body font-black text-[40px] leading-none pop-in">{finalScore?.toFixed(1)}</span><span className="font-body text-xs text-panel/60">/10</span></>
             ) : (
               <span className="font-body font-black text-[40px] leading-none text-panel/30 animate-pulse" aria-hidden="true">?</span>
             )}
@@ -339,7 +379,7 @@ function RoastInner() {
         </div>
 
         {q && !questionsDone && !deepError && (
-          <div key={qIndex} className="bg-[#FFFDF7] rounded-2xl p-4 flex flex-col gap-3 rise-in" style={{ animationDelay: '160ms' }}>
+          <div key={qIndex} className="bg-card rounded-2xl p-4 flex flex-col gap-3 rise-in" style={{ animationDelay: '160ms' }}>
             <p className="font-body font-black text-[15px] leading-snug">{q.text}</p>
             <div className="flex flex-wrap gap-2">
               {q.options.map(o => (

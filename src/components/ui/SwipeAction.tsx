@@ -81,7 +81,7 @@ export default function SwipeAction({ label, onComplete, tone = 'primary', disab
       <div className={`absolute inset-y-0 left-0 rounded-full ${primary ? 'bg-ink/15' : 'bg-ink/[0.06]'}`}
         style={{ width: x + knobSize + pad * 2, transition: settling ? 'width .45s cubic-bezier(.2,.9,.25,1)' : 'none' }} aria-hidden="true" />
       <span
-        className={`absolute inset-0 flex items-center justify-center font-body font-black uppercase tracking-wide pointer-events-none ${primary ? 'text-base text-ink' : 'text-sm text-ink'}`}
+        className={`absolute inset-0 flex items-center justify-center font-body font-black uppercase tracking-wide pointer-events-none ${primary ? 'text-base text-on-blast' : 'text-sm text-ink'}`}
         style={{ paddingLeft: knobSize, opacity: 1 - Math.min(1, progress * 1.6) }}
       >
         {busy ? busyLabel ?? 'One sec…' : label}

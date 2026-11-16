@@ -4,6 +4,7 @@ import { Analytics } from '@vercel/analytics/react';
 import { AnalysisProvider } from '@/context/AnalysisContext';
 import TapFeedback from '@/components/ui/TapFeedback';
 import PreviewReset from '@/components/ui/PreviewReset';
+import { THEME_SCRIPT } from '@/components/ui/ThemeToggle';
 import './globals.css';
 
 const zillaSlab = Zilla_Slab({
@@ -40,7 +41,10 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${zillaSlab.variable} ${archivo.variable}`}>
+    <html lang="en" className={`${zillaSlab.variable} ${archivo.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body>
         <AnalysisProvider>
           <main className="max-w-lg mx-auto min-h-dvh">
