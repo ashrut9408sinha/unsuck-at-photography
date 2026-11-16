@@ -19,7 +19,9 @@ const redis = () => {
 
 export async function photoKey(base64: string): Promise<string | null> {
   try {
-    const px = await sharp(Buffer.from(base64, 'base64')).rotate().resize(9, 8, { fit: 'fill' }).grayscale().raw().toBuffer();
+    // Shrink to 64×64 and soften first, so JPEG noise and resize differences don't flip bits
+    const small = await sharp(Buffer.from(base64, 'base64')).rotate().resize(64, 64, { fit: 'fill' }).grayscale().blur(1.2).toBuffer();
+    const px = await sharp(small).resize(9, 8, { fit: 'fill' }).raw().toBuffer();
     let bits = '';
     for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) bits += px[y * 9 + x] > px[y * 9 + x + 1] ? '1' : '0';
     return BigInt('0b' + bits).toString(16).padStart(16, '0');
@@ -30,7 +32,7 @@ const k = (key: string) => `${ENV}:crit:${key}`;
 
 // Re-saved or resized copies (e.g. forwarded on WhatsApp) can flip a few fingerprint bits, so lookups are tolerant:
 // the 64 bits are split into 4 bands; a stored photo sharing any band is a candidate, and it matches if ≤ 6 bits differ.
-const BANDS = 4, MAX_DIST = 6;
+const BANDS = 4, MAX_DIST = 10; // different photos differ by ~32 of 64 bits; copies by a handful
 const bandsOf = (key: string) => Array.from({ length: BANDS }, (_, i) => `${ENV}:crit:band:${i}:${key.slice(i * 4, i * 4 + 4)}`);
 const hamming = (a: string, b: string) => { let n = 0; for (let i = 0; i < a.length; i++) { let x = parseInt(a[i], 16) ^ parseInt(b[i] ?? '0', 16); while (x) { n += x & 1; x >>= 1; } } return n; };
 

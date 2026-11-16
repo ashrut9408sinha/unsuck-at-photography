@@ -11,7 +11,7 @@ import ScanOverlay from '@/components/roast/ScanOverlay';
 import { useBattleRoast, BattleRoastPanel } from '@/components/roast/BattleRoast';
 import { Logo, METRIC_LABELS, btnPrimary, eyebrow, BackButton } from '@/components/ui/kit';
 import { recordRound, scoresForSlot, RoundResult } from '@/lib/storage';
-import { addMyBattle, getName, myRoleIn, peekPendingShot, setName as saveName } from '@/lib/me';
+import { addMyBattle, getName, myRoleIn, setName as saveName } from '@/lib/me';
 
 interface PublicBattle {
   id: string;
@@ -118,11 +118,11 @@ function BattlePageInner() {
   }, [verdict, role, recordMine]);
 
   // The challenger's own shot goes through the Judge automatically while they wait (no extra tap)
+  // Scores the exact stored battle photo, so the wait screen and the verdict judge the same bytes (one score)
   const getMyShot = useCallback(async (): Promise<File | null> => {
-    const f = peekPendingShot(id); if (f) return f;
     if (!battle?.photoAUrl) return null;
     try { const blob = await (await fetch(battle.photoAUrl)).blob(); return new File([blob], 'your-shot.jpg', { type: blob.type || 'image/jpeg' }); } catch { return null; }
-  }, [id, battle?.photoAUrl]);
+  }, [battle?.photoAUrl]);
   const { roast: myRoast, status: myRoastStatus } = useBattleRoast(id, role === 'A' && !!battle && !battle.verdictJson, getMyShot);
 
   // Verdict in, scores still coming (the shared scorer runs just after): poll briefly until both land

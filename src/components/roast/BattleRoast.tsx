@@ -39,7 +39,10 @@ export function useBattleRoast(battleId: string, enabled: boolean, getFile: () =
     started.current = true; setStatus('looking');
     (async () => {
       const f = await getFile(); if (!f) { setStatus('error'); return; }
-      const [b64, thumb, exif] = await Promise.all([resizeImageToBase64(f, 1024), resizeImageToBase64(f, 256), extractExif(f)]);
+      // The stored battle photo is already small: send its exact bytes (re-encoding would change the fingerprint)
+      const raw = await new Promise<string>((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1] ?? ''); fr.onerror = rej; fr.readAsDataURL(f); });
+      const [thumb, exif] = await Promise.all([resizeImageToBase64(f, 256), extractExif(f)]);
+      const b64 = raw;
       const sid = `battle-${battleId}`;
       const save = (s: StoredRoast) => { setState(s); try { localStorage.setItem(key(battleId), JSON.stringify(s)); } catch { /* full */ } };
       let cur: StoredRoast = { at: Date.now() };
