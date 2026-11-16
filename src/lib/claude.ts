@@ -2,6 +2,7 @@ import { GoogleGenerativeAI, Part, GenerationConfig, UsageMetadata } from '@goog
 import { ImageAnalysis, PatternReport, ExifData, ColorInfo, BrightnessZone, Intent, PersonaId, TriageResult, TriageQuestion, BattleMetric, BattleVerdict, MatchMode, SkillScores } from '@/types';
 import { getPersona } from '@/lib/personas';
 import { PHOTO_CONCEPTS } from '@/lib/photoConcepts';
+import { logCall } from '@/lib/telemetry';
 
 const genAI = new GoogleGenerativeAI(process.env.GOOGLE_API_KEY!);
 
@@ -99,9 +100,17 @@ async function generate(
     } as GenerationConfig,
   });
   const started = Date.now();
-  const result = await withRetry(() => model.generateContent(content), retries);
+  let result;
+  try {
+    result = await withRetry(() => model.generateContent(content), retries);
+  } catch (err) {
+    logCall({ label, model: modelName, ms: Date.now() - started, tokensIn: 0, tokensOut: 0, thinking: 0, ok: false, error: String((err as Error)?.message ?? err).slice(0, 160) });
+    throw err;
+  }
   const u = result.response.usageMetadata as (UsageMetadata & { thoughtsTokenCount?: number }) | undefined;
-  console.log(`[ai] ${label} ${modelName} ${Date.now() - started}ms in=${u?.promptTokenCount ?? '?'} out=${u?.candidatesTokenCount ?? '?'} thinking=${u?.thoughtsTokenCount ?? 0}`);
+  const ms = Date.now() - started;
+  console.log(`[ai] ${label} ${modelName} ${ms}ms in=${u?.promptTokenCount ?? '?'} out=${u?.candidatesTokenCount ?? '?'} thinking=${u?.thoughtsTokenCount ?? 0}`);
+  logCall({ label, model: modelName, ms, tokensIn: u?.promptTokenCount ?? 0, tokensOut: u?.candidatesTokenCount ?? 0, thinking: u?.thoughtsTokenCount ?? 0, ok: true });
   return result.response.text();
 }
 

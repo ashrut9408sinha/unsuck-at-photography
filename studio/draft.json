@@ -4,7 +4,8 @@
  "about": "Let’s see who sucks more: battle a friend’s photo, compare two of yours, or get roasted, judged in seconds.",
  "previewUrl": "http://localhost:3000/",
  "hooks": {
-  "health": "http://localhost:3000/"
+  "health": "http://localhost:3000/",
+  "golive": "http://localhost:3000/api/studio/golive"
  },
  "fileRoots": [],
  "flows": [
@@ -916,6 +917,916 @@
    "title": "Retention tracker (anonymous D1/D7/D30)",
    "phase": "v2",
    "status": "not built",
+   "node": "analytics"
+  }
+ ],
+ "sitemap": {
+  "global": [
+   "Dark mode toggle (home, welcome)",
+   "Score chip → You"
+  ],
+  "pages": [
+   {
+    "id": "welcome",
+    "route": "/welcome",
+    "title": "Welcome",
+    "purpose": "First visit only: the Judge on four of Ashrut’s photos, then hands over.",
+    "who": "New visitors (first time on this device)",
+    "nav": [
+     "unsuck",
+     "☾",
+     "Skip"
+    ],
+    "sections": [
+     "“Every photo can suck less.” + Ashrut’s note",
+     "Shot 1–4: photo, score, roast line, fix, move + frame diagrams",
+     "Your turn",
+     "Pinned: ＋ Add your first shot"
+    ],
+    "links": [
+     {
+      "to": "home",
+      "label": "Add your first shot / Skip"
+     }
+    ]
+   },
+   {
+    "id": "home",
+    "route": "/",
+    "title": "Home",
+    "purpose": "Photo first: add a shot, then pick what happens.",
+    "who": "Everyone after the first visit",
+    "nav": [
+     "unsuck",
+     "☾",
+     "6.8 ▲0.4 (score chip)"
+    ],
+    "sections": [
+     "“Let’s see who sucks more”",
+     "＋ Add your shot (big circle)",
+     "Your battles: results in / waiting"
+    ],
+    "links": [
+     {
+      "to": "pick",
+      "label": "adds a shot"
+     },
+     {
+      "to": "you",
+      "label": "score chip"
+     },
+     {
+      "to": "battle",
+      "label": "a battle row"
+     }
+    ]
+   },
+   {
+    "id": "pick",
+    "route": "/",
+    "title": "Nice. Now what?",
+    "purpose": "Sheet over the photo: three swipes.",
+    "preview": false,
+    "nav": [
+     "‹ back",
+     "unsuck"
+    ],
+    "sections": [
+     "Photo + Change",
+     "Judged on ▾ · As [name]",
+     "Swipe to challenge (share + copy)",
+     "Swipe to compare (opens picker)",
+     "Swipe to roast"
+    ],
+    "links": [
+     {
+      "to": "send",
+      "label": "challenge"
+     },
+     {
+      "to": "compare",
+      "label": "compare"
+     },
+     {
+      "to": "roast",
+      "label": "roast"
+     }
+    ]
+   },
+   {
+    "id": "compare",
+    "route": "/",
+    "title": "Compare",
+    "purpose": "Judge scanning both → which to post.",
+    "preview": false,
+    "nav": [
+     "unsuck"
+    ],
+    "sections": [
+     "Both shots scanning",
+     "Verdict: Post this one + why",
+     "Fix for the other",
+     "Battle a friend with the winner · Compare again"
+    ],
+    "links": [
+     {
+      "to": "send",
+      "label": "battle with the winner"
+     }
+    ]
+   },
+   {
+    "id": "send",
+    "route": "/battle/:id?owner=true",
+    "title": "Now send it",
+    "purpose": "The challenge is out; waits for the friend.",
+    "preview": false,
+    "nav": [
+     "unsuck",
+     "Vibe battle"
+    ],
+    "sections": [
+     "You vs “Waiting for their shot”",
+     "Send to another",
+     "While you wait: roast it"
+    ],
+    "links": [
+     {
+      "to": "roast",
+      "label": "while you wait"
+     },
+     {
+      "to": "battle",
+      "label": "friend played"
+     }
+    ]
+   },
+   {
+    "id": "friend",
+    "route": "/battle/:id",
+    "title": "Friend view",
+    "purpose": "“Ashrut thinks this beats yours.”",
+    "who": "Whoever opens a shared link (no welcome page)",
+    "preview": false,
+    "nav": [
+     "unsuck"
+    ],
+    "sections": [
+     "Challenger’s photo",
+     "Your name",
+     "＋ Add your shot",
+     "Judge scanning both"
+    ],
+    "links": [
+     {
+      "to": "battle",
+      "label": "adds shot"
+     }
+    ]
+   },
+   {
+    "id": "battle",
+    "route": "/battle/:id",
+    "title": "Battle verdict",
+    "purpose": "Winner, one reason with names, stats chip.",
+    "preview": false,
+    "nav": [
+     "unsuck",
+     "Vibe battle"
+    ],
+    "sections": [
+     "Both photos + roasts",
+     "You win / Riya wins",
+     "Reason · stats chip",
+     "See the breakdown",
+     "Share result · Rematch"
+    ],
+    "links": [
+     {
+      "to": "home",
+      "label": "rematch"
+     },
+     {
+      "to": "you",
+      "label": "stats chip"
+     }
+    ]
+   },
+   {
+    "id": "roast",
+    "route": "/roast?demo=1",
+    "title": "Roast",
+    "purpose": "Looking → line → score + question → card.",
+    "nav": [
+     "unsuck",
+     "Judge: Friend ▾"
+    ],
+    "sections": [
+     "Photo + score badge",
+     "“Working:” praise / No notes",
+     "Fix this first · concept",
+     "Camera-move diagram",
+     "Frame it better",
+     "More fixes + how the score is made",
+     "Challenge a friend with it"
+    ],
+    "links": [
+     {
+      "to": "pick",
+      "label": "challenge a friend with it"
+     },
+     {
+      "to": "you",
+      "label": "stats chip"
+     }
+    ]
+   },
+   {
+    "id": "you",
+    "route": "/stats",
+    "title": "You",
+    "purpose": "Pentagon now vs when you started; homework.",
+    "nav": [
+     "‹ back"
+    ],
+    "sections": [
+     "Score + improvement",
+     "Pentagon (5 skills)",
+     "Homework 01–03",
+     "Play a round"
+    ],
+    "links": [
+     {
+      "to": "home",
+      "label": "play a round"
+     }
+    ]
+   }
+  ]
+ },
+ "gates": [
+  {
+   "label": "Live and reachable",
+   "bar": "unsuck-at-photography.vercel.app + unsuck.ashrutsinha.com",
+   "now": "Live since Nov 17; custom domain resolves",
+   "state": "ok"
+  },
+  {
+   "label": "Roast feels fast",
+   "bar": "Roast line in ~3 s, score in ~10 s (p95)",
+   "now": "Local: line 3 s, score 12 s. Production: see Go live",
+   "state": "warn"
+  },
+  {
+   "label": "Scores mean something",
+   "bar": "Exhibition picks > dropped shots > ruined copies; same photo ±0.3",
+   "now": "6.8 / 5.5 / 4.1 on the calibration set",
+   "state": "ok"
+  },
+  {
+   "label": "Off Gemini 2.5 before Dec 1",
+   "bar": "No agent on a retiring model",
+   "now": "Battles + compare still on 2.5 Flash",
+   "state": "bad"
+  },
+  {
+   "label": "Cost under control",
+   "bar": "≤ ₹1 per roast after Dec 1, credit alert before zero",
+   "now": "≈ ₹0.56 now, ≈ ₹1.05 from Dec 1; Go live shows credit left",
+   "state": "warn"
+  },
+  {
+   "label": "Eval agent watching quality",
+   "bar": "Weekly run, ₹10 cap, reports regressions",
+   "now": "Researched; not built",
+   "state": "bad"
+  }
+ ],
+ "blueprints": [
+  {
+   "id": "evals",
+   "title": "Eval agent",
+   "summary": "An independent judge of the Judge: writes its own test cases from photography research, runs them weekly within ₹10, and recommends prompt fixes.",
+   "status": "designing",
+   "phase": "v2",
+   "effort": "2 sessions",
+   "cost": "≤ ₹10 / run",
+   "nodes": [
+    {
+     "id": "brief",
+     "label": "Research brief",
+     "kind": "data",
+     "note": "critique frameworks, 58 cues, genres, taste science"
+    },
+    {
+     "id": "cases",
+     "label": "Write eval cases",
+     "kind": "agent",
+     "note": "golden + metamorphic + live samples"
+    },
+    {
+     "id": "run",
+     "label": "Run the critic",
+     "kind": "code",
+     "note": "same API as users"
+    },
+    {
+     "id": "grade",
+     "label": "Grade each critique",
+     "kind": "agent",
+     "note": "different Gemini tier"
+    },
+    {
+     "id": "code",
+     "label": "Code checks",
+     "kind": "code",
+     "note": "score drops on ruined copies; grounding; repetition"
+    },
+    {
+     "id": "budget",
+     "label": "₹10 hard stop",
+     "kind": "money",
+     "note": "enforced in code"
+    },
+    {
+     "id": "report",
+     "label": "Weekly report",
+     "kind": "screen",
+     "note": "pass rates, worst cases, 1–3 fixes"
+    },
+    {
+     "id": "golive",
+     "label": "Go live tab",
+     "kind": "screen",
+     "note": "eval badge on each roast"
+    },
+    {
+     "id": "you",
+     "label": "Ashrut labels",
+     "kind": "user",
+     "note": "spot-check ~10/week"
+    }
+   ],
+   "edges": [
+    [
+     "brief",
+     "cases"
+    ],
+    [
+     "cases",
+     "run"
+    ],
+    [
+     "run",
+     "grade"
+    ],
+    [
+     "run",
+     "code"
+    ],
+    [
+     "grade",
+     "report"
+    ],
+    [
+     "code",
+     "report"
+    ],
+    [
+     "budget",
+     "run",
+     "caps"
+    ],
+    [
+     "report",
+     "golive"
+    ],
+    [
+     "you",
+     "grade",
+     "calibrates"
+    ]
+   ],
+   "screens": [
+    {
+     "title": "Weekly report",
+     "blocks": [
+      {
+       "t": "score",
+       "label": "86% pass"
+      },
+      {
+       "t": "list",
+       "label": "Grounding 9/10 · Repetition 7/10"
+      },
+      {
+       "t": "list",
+       "label": "Worst: lake silhouette → “wipe lens” generic"
+      },
+      {
+       "t": "chip",
+       "label": "₹8.40 spent"
+      },
+      {
+       "t": "button",
+       "label": "Apply fix 1"
+      }
+     ]
+    },
+    {
+     "title": "Eval on a roast",
+     "blocks": [
+      {
+       "t": "photo",
+       "label": "thumbnail"
+      },
+      {
+       "t": "list",
+       "label": "✓ names a visible element"
+      },
+      {
+       "t": "list",
+       "label": "✗ fix 2 repeats last week"
+      },
+      {
+       "t": "chip",
+       "label": "grader: 3.8 Flash"
+      }
+     ]
+    }
+   ],
+   "decisions": [
+    "Grader is a different Gemini model from the critic (no self-preference), with yes/no checks per failure mode, not 1–10 scores",
+    "Ruined-copy tests (blur, dark, tilt must score lower) run in code for free",
+    "Ashrut’s labels calibrate the grader; target ~100 labels per failure mode over time"
+   ],
+   "risks": [
+    "A ₹10 run is ~10–20 cases: a smoke detector, not a precise measure; do bigger sweeps when the prompt or model changes"
+   ],
+   "node": "evals"
+  },
+  {
+   "id": "golive",
+   "title": "Go live telemetry",
+   "summary": "Every Gemini call and every roast is recorded in production; Studio reads it (read-only) to show spend per agent, speed, failures and each roast with its eval.",
+   "status": "built",
+   "phase": "v1",
+   "effort": "1 session",
+   "cost": "free tier",
+   "nodes": [
+    {
+     "id": "user",
+     "label": "Someone roasts",
+     "kind": "user"
+    },
+    {
+     "id": "api",
+     "label": "/api/roast",
+     "kind": "code"
+    },
+    {
+     "id": "gem",
+     "label": "Gemini",
+     "kind": "external",
+     "note": "fast + deep"
+    },
+    {
+     "id": "log",
+     "label": "Log call + roast",
+     "kind": "code",
+     "note": "after the response, never blocks"
+    },
+    {
+     "id": "redis",
+     "label": "Upstash (prod)",
+     "kind": "data",
+     "note": "calls 2k, roasts 1k, thumbs 30 d"
+    },
+    {
+     "id": "studio",
+     "label": "Studio Go live",
+     "kind": "screen",
+     "note": "read-only token, local only"
+    }
+   ],
+   "edges": [
+    [
+     "user",
+     "api"
+    ],
+    [
+     "api",
+     "gem"
+    ],
+    [
+     "api",
+     "log",
+     "after()"
+    ],
+    [
+     "log",
+     "redis"
+    ],
+    [
+     "redis",
+     "studio",
+     "read-only"
+    ]
+   ],
+   "node": "analytics"
+  },
+  {
+   "id": "gallery",
+   "title": "Gallery scan",
+   "summary": "Pick 20–100 photos from your camera roll; get an overall aesthetic score, your style in one line, your best three, and your one habit to fix.",
+   "status": "idea",
+   "phase": "v2",
+   "effort": "2–3 sessions",
+   "cost": "≈ ₹0.05 / photo + ₹1 summary",
+   "nodes": [
+    {
+     "id": "pick",
+     "label": "Multi-select photos",
+     "kind": "user",
+     "note": "browsers can’t read the whole roll; you pick up to 100"
+    },
+    {
+     "id": "shrink",
+     "label": "Shrink on the phone",
+     "kind": "code",
+     "note": "512 px, no upload of originals"
+    },
+    {
+     "id": "score",
+     "label": "Quick score each",
+     "kind": "agent",
+     "note": "3.5 Flash-Lite, batched"
+    },
+    {
+     "id": "cluster",
+     "label": "Group by scene + habit",
+     "kind": "code"
+    },
+    {
+     "id": "sum",
+     "label": "Style summary",
+     "kind": "agent",
+     "note": "one deep call on the top 12"
+    },
+    {
+     "id": "card",
+     "label": "Gallery report",
+     "kind": "screen"
+    },
+    {
+     "id": "share",
+     "label": "Share card",
+     "kind": "screen"
+    }
+   ],
+   "edges": [
+    [
+     "pick",
+     "shrink"
+    ],
+    [
+     "shrink",
+     "score"
+    ],
+    [
+     "score",
+     "cluster"
+    ],
+    [
+     "cluster",
+     "sum"
+    ],
+    [
+     "sum",
+     "card"
+    ],
+    [
+     "card",
+     "share"
+    ]
+   ],
+   "screens": [
+    {
+     "title": "Pick",
+     "blocks": [
+      {
+       "t": "text",
+       "label": "Scan your gallery"
+      },
+      {
+       "t": "photo",
+       "label": "grid · 48 selected"
+      },
+      {
+       "t": "button",
+       "label": "Scan 48 photos"
+      }
+     ]
+    },
+    {
+     "title": "Scanning",
+     "blocks": [
+      {
+       "t": "photo",
+       "label": "photos flip past"
+      },
+      {
+       "t": "list",
+       "label": "31 / 48 · ₹1.60"
+      }
+     ]
+    },
+    {
+     "title": "Your gallery",
+     "blocks": [
+      {
+       "t": "score",
+       "label": "6.4 overall"
+      },
+      {
+       "t": "text",
+       "label": "“Golden-hour wanderer”"
+      },
+      {
+       "t": "photo",
+       "label": "your best 3"
+      },
+      {
+       "t": "list",
+       "label": "Habit: horizons tilt left"
+      },
+      {
+       "t": "button",
+       "label": "Share"
+      }
+     ]
+    }
+   ],
+   "decisions": [
+    "Web apps can’t scan the whole camera roll; a multi-select of up to 100 is the honest version (a native app could do more)",
+    "Cheap model per photo, one Pro-class call for the summary keeps 50 photos ≈ ₹3–4"
+   ],
+   "risks": [
+    "Privacy: thumbnails only, nothing stored unless the user shares"
+   ],
+   "node": "s_you"
+  },
+  {
+   "id": "waitroast",
+   "title": "Roast while you wait",
+   "summary": "On “Now send it”, your own shot runs through the roast sequence automatically, so the wait for your friend becomes “here’s how yours could be better”.",
+   "status": "idea",
+   "phase": "v1",
+   "effort": "½ session",
+   "cost": "≈ ₹0.56 per battle",
+   "nodes": [
+    {
+     "id": "send",
+     "label": "Swipe to challenge",
+     "kind": "user"
+    },
+    {
+     "id": "now",
+     "label": "Now send it",
+     "kind": "screen"
+    },
+    {
+     "id": "fast",
+     "label": "Roast line",
+     "kind": "agent"
+    },
+    {
+     "id": "deep",
+     "label": "Score + fixes",
+     "kind": "agent"
+    },
+    {
+     "id": "card",
+     "label": "Your score while you wait",
+     "kind": "screen"
+    },
+    {
+     "id": "verdict",
+     "label": "Friend plays → verdict",
+     "kind": "screen"
+    }
+   ],
+   "edges": [
+    [
+     "send",
+     "now"
+    ],
+    [
+     "now",
+     "fast"
+    ],
+    [
+     "now",
+     "deep"
+    ],
+    [
+     "fast",
+     "card"
+    ],
+    [
+     "deep",
+     "card"
+    ],
+    [
+     "card",
+     "verdict",
+     "when they play"
+    ]
+   ],
+   "node": "s_battle"
+  },
+  {
+   "id": "judge35",
+   "title": "Move the Judge off 2.5",
+   "summary": "Battles and compare still use Gemini 2.5 Flash, which retires on Dec 1. Test 3.5 Flash-Lite and 3.8 Flash on 20 pairs, pick on accuracy and speed.",
+   "status": "idea",
+   "phase": "v1",
+   "effort": "½ session",
+   "cost": "≈ ₹5 test",
+   "nodes": [
+    {
+     "id": "pairs",
+     "label": "20 photo pairs",
+     "kind": "data"
+    },
+    {
+     "id": "a",
+     "label": "3.5 Flash-Lite",
+     "kind": "agent"
+    },
+    {
+     "id": "b",
+     "label": "3.8 Flash",
+     "kind": "agent"
+    },
+    {
+     "id": "cmp",
+     "label": "Agreement + speed",
+     "kind": "code"
+    },
+    {
+     "id": "pick",
+     "label": "Switch JUDGE_MODEL",
+     "kind": "code"
+    }
+   ],
+   "edges": [
+    [
+     "pairs",
+     "a"
+    ],
+    [
+     "pairs",
+     "b"
+    ],
+    [
+     "a",
+     "cmp"
+    ],
+    [
+     "b",
+     "cmp"
+    ],
+    [
+     "cmp",
+     "pick"
+    ]
+   ],
+   "node": "judge"
+  },
+  {
+   "id": "swipes",
+   "title": "Simpler swipes",
+   "summary": "Three swipe tracks on one sheet is a lot. Keep one primary swipe (challenge) and make compare/roast quieter taps, or one swipe that fans out.",
+   "status": "idea",
+   "phase": "v2",
+   "effort": "½ session",
+   "cost": "free",
+   "nodes": [
+    {
+     "id": "sheet",
+     "label": "Now what? sheet",
+     "kind": "screen",
+     "note": "today: 3 tracks"
+    },
+    {
+     "id": "one",
+     "label": "One swipe: challenge",
+     "kind": "screen"
+    },
+    {
+     "id": "taps",
+     "label": "Compare · Roast as taps",
+     "kind": "screen"
+    }
+   ],
+   "edges": [
+    [
+     "sheet",
+     "one"
+    ],
+    [
+     "sheet",
+     "taps"
+    ]
+   ],
+   "screens": [
+    {
+     "title": "Today",
+     "blocks": [
+      {
+       "t": "photo",
+       "label": "photo"
+      },
+      {
+       "t": "button",
+       "label": "→ Swipe to challenge"
+      },
+      {
+       "t": "chip",
+       "label": "→ Swipe to compare"
+      },
+      {
+       "t": "chip",
+       "label": "→ Swipe to roast"
+      }
+     ]
+    },
+    {
+     "title": "Proposal",
+     "blocks": [
+      {
+       "t": "photo",
+       "label": "photo"
+      },
+      {
+       "t": "button",
+       "label": "→ Swipe to challenge"
+      },
+      {
+       "t": "list",
+       "label": "Compare · Roast (taps)"
+      }
+     ]
+    }
+   ],
+   "node": "s_battle"
+  },
+  {
+   "id": "retention",
+   "title": "Retention tracker",
+   "summary": "Anonymous device id → D1 / D7 / D30 return rates in Go live. Today nothing tells us if people come back.",
+   "status": "idea",
+   "phase": "v2",
+   "effort": "½ session",
+   "cost": "free",
+   "nodes": [
+    {
+     "id": "dev",
+     "label": "Anonymous device id",
+     "kind": "code",
+     "note": "random, on the phone"
+    },
+    {
+     "id": "evt",
+     "label": "Visit + round events",
+     "kind": "code"
+    },
+    {
+     "id": "redis",
+     "label": "Upstash",
+     "kind": "data"
+    },
+    {
+     "id": "chart",
+     "label": "D1/D7/D30 in Go live",
+     "kind": "screen"
+    }
+   ],
+   "edges": [
+    [
+     "dev",
+     "evt"
+    ],
+    [
+     "evt",
+     "redis"
+    ],
+    [
+     "redis",
+     "chart"
+    ]
+   ],
    "node": "analytics"
   }
  ]

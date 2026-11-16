@@ -2,6 +2,7 @@ import { NextRequest, NextResponse, after } from 'next/server';
 import fs from 'node:fs/promises';
 import { roastFast, roastDeep, roastAdjust, isQuotaError, RoastDeep } from '@/lib/claude';
 import { trackPhoto, trackError } from '@/lib/analytics';
+import { logRoast, logRoastLine } from '@/lib/telemetry';
 import { PersonaId } from '@/types';
 
 export const maxDuration = 60;
@@ -31,9 +32,23 @@ export async function POST(req: NextRequest) {
       if (typeof body.base64 !== 'string' || !body.base64) {
         return NextResponse.json({ error: 'No photo' }, { status: 400 });
       }
-      if (body.action === 'fast') return NextResponse.json(await roastFast(body.base64, persona));
-      const deep = await roastDeep(body.base64, persona, body.exif && typeof body.exif === 'object' ? body.exif : undefined);
+      if (body.action === 'fast') {
+        const fast = await roastFast(body.base64, persona);
+        if (fast.roastLine) logRoastLine(sessionId, fast.roastLine, persona);
+        return NextResponse.json(fast);
+      }
+      const started = Date.now();
+      const exif = body.exif && typeof body.exif === 'object' ? body.exif : undefined;
+      const deep = await roastDeep(body.base64, persona, exif);
       after(() => trackPhoto(sessionId));
+      // For Studio's Go live tab: the critique, plus a small thumbnail kept 30 days
+      logRoast({
+        id: sessionId, persona, score: deep.score, criteria: deep.criteria, roastLine: typeof body.roastLine === 'string' ? body.roastLine.slice(0, 300) : undefined,
+        fixes: deep.fixes.map(f => ({ concept: f.concept, fix: f.fix })), praise: deep.praise,
+        move: deep.move ? `${deep.move.action} ${deep.move.dir}` : undefined, frame: deep.frame?.technique,
+        exif: exif?.hasExif ? [exif.shutterSpeed, exif.iso && `ISO ${exif.iso}`, exif.aperture && `f/${exif.aperture}`, exif.focalLength && `${exif.focalLength}mm`, exif.takenAt].filter(Boolean).join(' · ') : undefined,
+        ms: Date.now() - started,
+      }, typeof body.thumb === 'string' ? body.thumb : undefined);
       return NextResponse.json(deep);
     }
 

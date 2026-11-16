@@ -1,0 +1,101 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { promises as dns } from 'node:dns';
+import { execFileSync } from 'node:child_process';
+
+// Studio's Go live tab (local development ONLY: 404 in production, loopback only).
+// Reads PRODUCTION telemetry through Upstash's REST API with the read-only token, so nothing here can write.
+export const dynamic = 'force-dynamic';
+
+const TOPUP = { inr: 1000, at: Date.parse('2026-11-17T00:00:00+05:30') }; // AI Studio prepaid credit
+const RETIRE_25 = Date.parse('2026-12-01T00:00:00Z');
+
+type Row = Record<string, unknown> & { ts: number; env?: string };
+
+async function upstash(cmds: unknown[][]): Promise<unknown[]> {
+  const url = process.env.KV_REST_API_URL, token = process.env.KV_REST_API_READ_ONLY_TOKEN;
+  if (!url || !token) throw new Error('not-connected');
+  const r = await fetch(`${url}/pipeline`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(cmds), cache: 'no-store' });
+  if (!r.ok) throw new Error(`upstash ${r.status}`);
+  return (await r.json() as Array<{ result: unknown }>).map(x => x.result);
+}
+
+const pct = (xs: number[], p: number) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
+const sh = (cmd: string, args: string[]) => { try { return execFileSync(cmd, args, { cwd: process.cwd(), encoding: 'utf8', timeout: 4000 }).trim(); } catch { return null; } };
+
+export async function GET(req: NextRequest) {
+  const host = req.headers.get('host') ?? '';
+  if (process.env.NODE_ENV === 'production' || !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)) return new NextResponse(null, { status: 404 });
+
+  // Thumbnails for the feed
+  const thumb = req.nextUrl.searchParams.get('thumb');
+  if (thumb) {
+    try {
+      const [b64] = await upstash([['GET', `tele:thumb:${thumb}`]]) as [string | null];
+      if (!b64) return new NextResponse(null, { status: 404 });
+      return new NextResponse(new Uint8Array(Buffer.from(b64, 'base64')), { headers: { 'Content-Type': 'image/jpeg' } });
+    } catch { return new NextResponse(null, { status: 404 }); }
+  }
+
+  const envWanted = req.nextUrl.searchParams.get('env') || 'production';
+  const now = Date.now(), day = 864e5;
+  const checks: Array<{ id: string; label: string; ok: boolean | null; detail: string }> = [];
+  let calls: Row[] = [], roasts: Row[] = [], connected = true, connErr = '';
+  try {
+    const [c, r] = await upstash([['LRANGE', 'tele:calls', 0, 1999], ['LRANGE', 'tele:roasts', 0, 199]]) as [string[], string[]];
+    calls = (c ?? []).map(s => JSON.parse(s)); roasts = (r ?? []).map(s => JSON.parse(s));
+  } catch (e) { connected = false; connErr = (e as Error).message; }
+
+  const mine = (x: Row) => envWanted === 'all' || (x.env ?? 'production') === envWanted;
+  calls = calls.filter(mine); roasts = roasts.filter(mine);
+
+  // Join each roast to its roast line (separate, faster call)
+  if (connected && roasts.length) {
+    try {
+      const lines = await upstash(roasts.map(r => ['GET', `tele:line:${r.id}:${r.persona ?? 'friend'}`])) as Array<string | null>;
+      roasts.forEach((r, i) => { if (!r.roastLine && lines[i]) r.roastLine = lines[i]; });
+    } catch { /* lines are optional */ }
+  }
+
+  // Per agent: count, success, p50/p95, spend
+  const agents: Record<string, { label: string; model: string; n: number; fail: number; p50: number | null; p95: number | null; inr: number; inr7: number }> = {};
+  const byLabel: Record<string, Row[]> = {};
+  for (const c of calls) (byLabel[c.label as string] ??= []).push(c);
+  for (const [label, rows] of Object.entries(byLabel)) {
+    const ok = rows.filter(r => r.ok); const ms = ok.map(r => r.ms as number);
+    agents[label] = {
+      label, model: String(rows[0].model), n: rows.length, fail: rows.length - ok.length, p50: pct(ms, 0.5), p95: pct(ms, 0.95),
+      inr: Math.round(rows.reduce((s, r) => s + ((r.inr as number) || 0), 0) * 100) / 100,
+      inr7: Math.round(rows.filter(r => now - r.ts < 7 * day).reduce((s, r) => s + ((r.inr as number) || 0), 0) * 100) / 100,
+    };
+  }
+  const spentSinceTopup = calls.filter(c => c.ts >= TOPUP.at).reduce((s, r) => s + ((r.inr as number) || 0), 0);
+  const count = (labels: string[], since: number) => calls.filter(c => labels.includes(c.label as string) && c.ok && now - c.ts < since).length;
+  const kpis = [
+    { label: 'Roasts today', value: count(['roast-deep'], day) },
+    { label: 'Battles judged (7 d)', value: count(['battle'], 7 * day) },
+    { label: 'Compares (7 d)', value: count(['compare'], 7 * day) },
+    { label: 'Gemini spend since top-up', value: `₹${spentSinceTopup.toFixed(2)}`, hint: 'estimate from tokens × list price' },
+    { label: 'Credit left (estimate)', value: `₹${Math.max(0, TOPUP.inr - spentSinceTopup).toFixed(0)}`, hint: 'check AI Studio for the real balance', warn: TOPUP.inr - spentSinceTopup < 150 },
+    { label: 'Cost per roast (avg)', value: (() => { const n = count(['roast-deep'], 30 * day); const s = calls.filter(c => ['roast-fast', 'roast-deep', 'roast-adjust'].includes(c.label as string) && now - c.ts < 30 * day).reduce((a, r) => a + ((r.inr as number) || 0), 0); return n ? `₹${(s / n).toFixed(2)}` : '—'; })() },
+  ];
+
+  // Health checks
+  checks.push({ id: 'telemetry', label: 'Production data connected', ok: connected, detail: connected ? `${calls.length} calls, ${roasts.length} roasts (${envWanted})` : connErr === 'not-connected' ? 'Add KV_REST_API_URL + KV_REST_API_READ_ONLY_TOKEN to .env.local' : connErr });
+  const recent = calls.filter(c => now - c.ts < day); const failed = recent.filter(c => !c.ok);
+  const credit = failed.find(c => /402|prepay|credit/i.test(String(c.error)));
+  checks.push({ id: 'gemini', label: 'Gemini answering (last 24 h)', ok: recent.length ? (credit ? false : failed.length / recent.length < 0.1) : null, detail: credit ? 'Credits ran out (402): top up in AI Studio' : recent.length ? `${recent.length - failed.length}/${recent.length} calls ok` : 'no calls in 24 h' });
+  try { const c = await dns.resolveCname('unsuck.ashrutsinha.com'); checks.push({ id: 'dns', label: 'unsuck.ashrutsinha.com', ok: true, detail: `→ ${c.join(', ')}` }); }
+  catch { checks.push({ id: 'dns', label: 'unsuck.ashrutsinha.com', ok: false, detail: 'No CNAME yet: add unsuck → cname.vercel-dns.com at Namecheap' }); }
+  const daysLeft = Math.ceil((RETIRE_25 - now) / day);
+  const on25 = Object.values(agents).filter(a => a.model.startsWith('gemini-2.5')).map(a => a.label);
+  checks.push({ id: 'retire', label: 'Gemini 2.5 retires Dec 1', ok: on25.length === 0, detail: on25.length ? `${daysLeft} days left; still on 2.5: ${on25.join(', ')}` : 'nothing on 2.5' });
+  const dirty = sh('git', ['status', '--porcelain']); const ahead = sh('git', ['rev-list', '--count', '@{u}..HEAD']);
+  checks.push({ id: 'git', label: 'Code saved to GitHub', ok: dirty === '' && ahead === '0', detail: `${dirty ? dirty.split('\n').length + ' uncommitted files' : 'committed'}; ${ahead === null ? 'branch not tracking GitHub' : ahead + ' commits not pushed'}` });
+
+  return NextResponse.json({
+    env: envWanted, checks, kpis,
+    agents: Object.values(agents).sort((a, b) => b.inr - a.inr),
+    feed: roasts.slice(0, 60).map(r => ({ ...r, thumbUrl: r.thumb ? `/api/studio/golive?thumb=${encodeURIComponent(String(r.id))}` : null })),
+    recentFailures: failed.slice(0, 10).map(f => ({ ts: f.ts, label: f.label, model: f.model, error: f.error })),
+  });
+}

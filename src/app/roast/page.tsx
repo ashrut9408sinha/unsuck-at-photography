@@ -118,8 +118,8 @@ function RoastInner() {
     setFile(f);
     setPhotoUrl(URL.createObjectURL(f));
     // Camera settings are read before the resize (the resize strips them)
-    let b64: string, exif: Awaited<ReturnType<typeof extractExif>>;
-    try { [b64, exif] = await Promise.all([resizeImageToBase64(f, 1024), extractExif(f)]); }
+    let b64: string, exif: Awaited<ReturnType<typeof extractExif>>, thumb: string;
+    try { [b64, exif, thumb] = await Promise.all([resizeImageToBase64(f, 1024), extractExif(f), resizeImageToBase64(f, 256)]); }
     catch (e) { setDeepError((e as Error).message); setPhase('empty'); return; }
     base64.current = b64;
     const sid = sessionId.current;
@@ -129,7 +129,7 @@ function RoastInner() {
       .catch(() => { if (sid === sessionId.current) setFastFailed(true); });
 
     Promise.race([
-      post<Deep>({ action: 'deep', base64: b64, exif, persona: 'friend', sessionId: sid }),
+      post<Deep>({ action: 'deep', base64: b64, exif, thumb, persona: 'friend', sessionId: sid }),
       wait(DEEP_TIMEOUT_MS).then(() => { throw new Error('The Judge is taking too long.'); }),
     ])
       .then(r => { if (sid === sessionId.current) setDeep(r); })
@@ -327,6 +327,7 @@ function RoastInner() {
         <div className="flex-1" />
         <button type="button" onClick={challenge} className={btnPrimary}>Challenge a friend with it →</button>
         <button type="button" onClick={() => (demo ? start(null) : router.push('/'))} className={btnSecondary}>{demo ? 'Replay the demo' : 'Roast another'}</button>
+        <p className="font-body text-[11px] text-ink/40 text-center -mt-1">Roasts and a small copy of the photo are kept 30 days to make the Judge better.</p>
       </div>
     );
   }
