@@ -528,7 +528,8 @@ export async function judgeBattle(
   metric: BattleMetric,
   persona: PersonaId,
   mode: MatchMode = 'battle',
-  names?: { a?: string; b?: string }
+  names?: { a?: string; b?: string },
+  decided?: 'A' | 'B' | null
 ): Promise<BattleVerdict> {
   const personaDef = getPersona(persona);
   const nameA = names?.a || 'the challenger';
@@ -537,13 +538,15 @@ export async function judgeBattle(
     ? `${personaDef.systemPreamble}\n\n${COMPARE_SYSTEM_PROMPT}\n\nWhat matters most to them: ${METRIC_DESCRIPTIONS[metric]}`
     : `${personaDef.systemPreamble}\n\n${BATTLE_SYSTEM_PROMPT}\n\nPlayers: Photo A is ${JSON.stringify(nameA)}'s, Photo B is ${JSON.stringify(nameB)}'s.\n\nToday's battle metric: ${METRIC_DESCRIPTIONS[metric]}`;
 
+  // When the shared scores already decided the winner, the judge only explains it (so text and numbers agree)
+  const decidedNote = decided ? `\n\nTHE WINNER IS ALREADY DECIDED by the scores: Photo ${decided}. Set "winner" to "${decided}" and explain, specifically, why it wins.` : '';
   const parts: Part[] = [
     { inlineData: { mimeType: 'image/jpeg', data: base64A } },
     { inlineData: { mimeType: 'image/jpeg', data: base64B } },
     { text: 'Photo A is the first image above, Photo B is the second. Judge them on the given metric and return the JSON verdict.' },
   ];
 
-  const text = await generate(mode, JUDGE_MODEL, systemInstruction, 'off', parts);
+  const text = await generate(mode, JUDGE_MODEL, systemInstruction + decidedNote, 'off', parts, 2, 0);
   const parsed = safeParse(text);
 
   if (!parsed) {
@@ -568,7 +571,7 @@ export async function judgeBattle(
   const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
   return {
-    winner: parsed.winner === 'B' ? 'B' : 'A',
+    winner: decided ?? (parsed.winner === 'B' ? 'B' : 'A'),
     verdict: typeof parsed.verdict === 'string' ? parsed.verdict : 'The battle was judged.',
     roastA: str(parsed.roastA),
     roastB: str(parsed.roastB),

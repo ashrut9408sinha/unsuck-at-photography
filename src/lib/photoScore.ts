@@ -28,9 +28,24 @@ export async function photoKey(base64: string): Promise<string | null> {
 
 const k = (key: string) => `${ENV}:crit:${key}`;
 
+// Re-saved or resized copies (e.g. forwarded on WhatsApp) can flip a few fingerprint bits, so lookups are tolerant:
+// the 64 bits are split into 4 bands; a stored photo sharing any band is a candidate, and it matches if ≤ 6 bits differ.
+const BANDS = 4, MAX_DIST = 6;
+const bandsOf = (key: string) => Array.from({ length: BANDS }, (_, i) => `${ENV}:crit:band:${i}:${key.slice(i * 4, i * 4 + 4)}`);
+const hamming = (a: string, b: string) => { let n = 0; for (let i = 0; i < a.length; i++) { let x = parseInt(a[i], 16) ^ parseInt(b[i] ?? '0', 16); while (x) { n += x & 1; x >>= 1; } } return n; };
+
+async function resolveKey(r: Redis, key: string): Promise<string | null> {
+  if (await r.exists(k(key))) return key;
+  const cands = new Set<string>();
+  for (const members of await Promise.all(bandsOf(key).map(b => r.smembers(b)))) members.forEach(m => cands.add(m));
+  let best: string | null = null, bestD = MAX_DIST + 1;
+  for (const c of cands) { const d = hamming(c, key); if (d < bestD) { best = c; bestD = d; } }
+  return best;
+}
+
 export async function cachedCritique(key: string | null): Promise<RoastDeep | null> {
   const r = redis(); if (!r || !key) return null;
-  try { const s = await r.get(k(key)); return s ? JSON.parse(s) : null; } catch { return null; }
+  try { const real = await resolveKey(r, key); if (!real) return null; const s = await r.get(k(real)); return s ? JSON.parse(s) : null; } catch { return null; }
 }
 
 // Score a photo once. Concurrent requests for the same photo (wait screen + battle) share one model call.
@@ -46,14 +61,20 @@ export async function scorePhoto(base64: string, opts: { persona?: 'friend' | 'e
     }
   }
   const deep = await roastDeep(base64, opts.persona, opts.exif);
-  if (r && key) { try { await r.set(k(key), JSON.stringify(deep), 'EX', TTL); await r.del(`${k(key)}:lock`); } catch { /* still return it */ } }
+  if (r && key) {
+    try {
+      const m = r.multi().set(k(key), JSON.stringify(deep), 'EX', TTL).del(`${k(key)}:lock`);
+      for (const b of bandsOf(key)) m.sadd(b, key).expire(b, TTL);
+      await m.exec();
+    } catch { /* still return it */ }
+  }
   return { deep, key, cached: false };
 }
 
 // The roast line is cached per photo and voice too, so a re-scan reads the same
 export async function cachedLine(key: string | null, persona: string): Promise<string | null> {
   const r = redis(); if (!r || !key) return null;
-  try { return await r.get(`${k(key)}:line:${persona}`); } catch { return null; }
+  try { const real = (await resolveKey(r, key)) ?? key; return await r.get(`${k(real)}:line:${persona}`); } catch { return null; }
 }
 export async function saveLine(key: string | null, persona: string, line: string) {
   const r = redis(); if (!r || !key || !line) return;

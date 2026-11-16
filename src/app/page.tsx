@@ -66,7 +66,7 @@ export default function HomePage() {
   const [shotB, setShotB] = useState<Shot | null>(null);
   const [busy, setBusy] = useState<null | 'battle' | 'compare'>(null);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ verdict: BattleVerdict; round: RoundResult } | null>(null);
+  const [result, setResult] = useState<{ verdict: BattleVerdict; round: RoundResult; scores?: { A?: number; B?: number } | null; criteria?: { A?: Record<string, number>; B?: Record<string, number> } } | null>(null);
 
   // localStorage only exists in the browser — read after mount to keep hydration clean.
   // A shot handed over from the roast card ("Challenge a friend with it") opens straight on "Now what?".
@@ -221,7 +221,7 @@ export default function HomePage() {
       const fix = verdict.winner === 'A' ? verdict.fixB : verdict.fixA;
       const round = recordRound({ id: `compare:${crypto.randomUUID()}`, kind: 'compare', scores, homework: fix ? [fix] : [] });
 
-      setResult({ verdict, round });
+      setResult({ verdict, round, scores: data.scores ?? null, criteria: data.criteria });
       track('compare_done');
       setStage('compared');
     } catch {
@@ -240,7 +240,8 @@ export default function HomePage() {
       <>
         <VersusCard
           mode="compare"
-          scores={null}
+          scores={result.scores ?? null}
+          criteria={result.criteria}
           photoAUrl={shotA.url}
           photoBUrl={shotB.url}
           verdict={result.verdict}

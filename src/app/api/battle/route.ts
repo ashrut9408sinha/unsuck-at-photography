@@ -1,9 +1,21 @@
-import { NextRequest, NextResponse, after } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { createBattle, getBattle, updateBattle } from '@/lib/battleStore';
 import { judgeBattle, isQuotaError } from '@/lib/claude';
 import { BattleState, BattleMetric, PersonaId } from '@/types';
 import { guardGemini, rateLimit, MAX_IMAGE_B64, cleanId } from '@/lib/guard';
 import { scorePhoto, photoKey, cachedCritique } from '@/lib/photoScore';
+import { decideWinner, microFrom } from '@/lib/judging';
+import type { RoastDeep } from '@/lib/claude';
+
+// Score both photos with the shared scorer (cached ones are instant and free). Returns null if the spend cap
+// refuses a new critique, in which case the judge decides alone (the app keeps working).
+async function scoreBoth(req: NextRequest, a64: string, b64: string): Promise<[RoastDeep, RoastDeep] | null> {
+  const [ka, kb] = await Promise.all([photoKey(a64), photoKey(b64)]);
+  const [ca, cb] = await Promise.all([cachedCritique(ka), cachedCritique(kb)]);
+  for (const c of [ca, cb]) if (!c && !(await guardGemini(req, 'roast-deep')).ok) return null;
+  const [a, b] = await Promise.all([ca ? { deep: ca } : scorePhoto(a64, { key: ka }), cb ? { deep: cb } : scorePhoto(b64, { key: kb })]);
+  return [a.deep, b.deep];
+}
 
 export const maxDuration = 60;
 
@@ -110,8 +122,11 @@ export async function POST(req: NextRequest) {
       const g = await guardGemini(req, 'compare');
       if (!g.ok) return NextResponse.json({ error: g.error }, { status: g.status });
 
-      const verdict = await judgeBattle(base64A, base64B, metric, persona === 'editor' ? 'editor' : 'friend', 'compare');
-      return NextResponse.json({ verdict });
+      const both = await scoreBoth(req, base64A, base64B);
+      const decided = both ? decideWinner(metric, both[0], both[1]) : null;
+      const verdict = await judgeBattle(base64A, base64B, metric, persona === 'editor' ? 'editor' : 'friend', 'compare', undefined, decided);
+      const micro = both && microFrom(both[0], both[1]); if (micro) verdict.microScores = micro;
+      return NextResponse.json({ verdict, scores: both ? { A: both[0].score, B: both[1].score } : null, criteria: both ? { A: both[0].criteria, B: both[1].criteria } : undefined });
     }
 
     if (body.action === 'respond') {
@@ -134,10 +149,14 @@ export async function POST(req: NextRequest) {
 
       const g = await guardGemini(req, 'battle');
       if (!g.ok) return NextResponse.json({ error: g.error }, { status: g.status });
+      // One judging: both photos scored by the shared scorer, the winner follows from the scores, the judge explains
+      const both = await scoreBoth(req, battle.photoABase64, base64);
+      const decided = both ? decideWinner(battle.metric, both[0], both[1]) : null;
       const verdict = await judgeBattle(battle.photoABase64, base64, battle.metric, battle.persona, 'battle', {
         a: battle.ownerName,
         b: opponentName,
-      });
+      }, decided);
+      const micro = both && microFrom(both[0], both[1]); if (micro) verdict.microScores = micro;
 
       await updateBattle(id, {
         photoBUrl: `/api/battle?id=${id}&slot=B`,
@@ -146,18 +165,7 @@ export async function POST(req: NextRequest) {
         opponentName,
         verdictJson: JSON.stringify(verdict),
         resolvedAt: Date.now(),
-      });
-
-      // Both overall scores come from the same scorer as roasts (owner's photo is usually cached from the wait screen)
-      const [keyA, keyB] = await Promise.all([photoKey(battle.photoABase64), photoKey(base64)]);
-      const needs = (await Promise.all([cachedCritique(keyA), cachedCritique(keyB)])).filter(x => !x).length;
-      let allowed = true;
-      for (let i = 0; i < needs && allowed; i++) allowed = (await guardGemini(req, 'roast-deep')).ok;
-      if (allowed) after(async () => {
-        try {
-          const [a, b] = await Promise.all([scorePhoto(battle.photoABase64, { key: keyA }), scorePhoto(base64, { key: keyB })]);
-          await updateBattle(id, { scores: { A: a.deep.score, B: b.deep.score }, criteria: { A: a.deep.criteria, B: b.deep.criteria } });
-        } catch (e) { console.error('[battle scores]', e); }
+        ...(both ? { scores: { A: both[0].score, B: both[1].score }, criteria: { A: both[0].criteria, B: both[1].criteria } } : {}),
       });
 
       return NextResponse.json({ verdict });
