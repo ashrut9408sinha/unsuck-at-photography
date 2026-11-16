@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
+import { track } from '@/lib/track';
 import { BackButton } from '@/components/ui/kit';
-import { useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import PatternSummary from '@/components/summary/PatternSummary';
 import { getSessionsRaw, compareWithPrevious } from '@/lib/storage';
 import { PatternReport, Session } from '@/types';
@@ -13,6 +14,7 @@ const getServerSnapshot = () => undefined;
 
 // The running profile: every roast, battle and compare, measured against where you started
 export default function StatsPage() {
+  useEffect(() => { track('stats_view'); }, []);
   const raw = useSyncExternalStore(subscribe, getSessionsRaw, getServerSnapshot);
 
   const data = useMemo(() => {

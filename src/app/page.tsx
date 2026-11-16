@@ -1,6 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import { track } from '@/lib/track';
 import { useEffect, useState } from 'react';
 import { useAnalysis } from '@/context/AnalysisContext';
 import VersusCard from '@/components/battle/VersusCard';
@@ -103,10 +104,11 @@ export default function HomePage() {
   // Every picked photo is normalised first (HEIC → JPEG off Safari); a format that won't open says so
   const accept = (file: File, then: (f: File) => void) => {
     setError(null);
-    normalizePhoto(file).then(then).catch((e: Error) => setError(e.message));
+    normalizePhoto(file).then(then).catch((e: Error) => { track('photo_error'); setError(e.message); });
   };
 
   const pickFirst = (file: File) => accept(file, f => {
+    track('shot_added');
     setShotA(toShot(f));
     setStage('pick');
   });
@@ -141,6 +143,7 @@ export default function HomePage() {
   // (iOS refuses share after a network wait). The link is copied too; the battle saves meanwhile.
   const swipeChallenge = (file: File) => {
     if (busy) return;
+    track('swipe_challenge');
     const id = Array.from(crypto.getRandomValues(new Uint8Array(4)), b => b.toString(16).padStart(2, '0')).join('');
     const url = `${window.location.origin}/battle/${id}`;
     const who = name.trim() ? `${name.trim()} thinks` : 'I think';
@@ -165,6 +168,7 @@ export default function HomePage() {
     created
       .then(() => {
         addMyBattle({ id, role: 'A', metric, createdAt: Date.now() });
+        track('battle_sent');
         setPendingShot(file, 'battle', id);
         router.push(`/battle/${id}?owner=true&sent=1`);
       })
@@ -172,14 +176,15 @@ export default function HomePage() {
   };
 
   // Swipe to compare / Compare again: the picker opens at once, and the Judge starts as soon as shot 2 is in
-  const pickSecond = () => pickPhoto(raw => accept(raw, f => {
+  const pickSecond = () => { track('swipe_compare'); pickPhoto(raw => accept(raw, f => {
     setResult(null);
     setShotB(toShot(f));
     setStage('compare');
     runCompare(shotA?.file, f);
-  }));
+  })); };
 
   const roast = (file: File) => {
+    track('swipe_roast');
     setPendingShot(file, 'roast');
     router.push('/roast');
   };
@@ -216,6 +221,7 @@ export default function HomePage() {
       const round = recordRound({ id: `compare:${crypto.randomUUID()}`, kind: 'compare', scores, homework: fix ? [fix] : [] });
 
       setResult({ verdict, round });
+      track('compare_done');
       setStage('compared');
     } catch {
       setError('The Judge didn’t answer. Try again.');
@@ -246,7 +252,7 @@ export default function HomePage() {
           round={result.round}
           primary={{
             label: busy === 'battle' ? 'Setting up…' : `Battle a friend with ${winnerName.toLowerCase()} →`,
-            onClick: () => startBattle(winner.file),
+            onClick: () => { track('compare_to_battle'); startBattle(winner.file); },
             busy: !!busy,
           }}
           secondary={{

@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { track } from '@/lib/track';
 import { flushSync } from 'react-dom';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Logo, btnPrimary, btnSecondary, eyebrow, SKILL_LABELS, StatsDeltaChip, BackButton } from '@/components/ui/kit';
@@ -114,7 +115,7 @@ function RoastInner() {
       return;
     }
     if (!f) return;
-    try { f = await normalizePhoto(f); } catch (e) { setDeepError((e as Error).message); setPhase('empty'); return; }
+    try { f = await normalizePhoto(f); } catch (e) { track('photo_error'); setDeepError((e as Error).message); setPhase('empty'); return; }
     setFile(f);
     setPhotoUrl(URL.createObjectURL(f));
     // Camera settings are read before the resize (the resize strips them)
@@ -198,6 +199,8 @@ function RoastInner() {
     }));
   }, [finalReady, deep, round, demo, adjust]);
 
+  useEffect(() => { if (phase === 'card' && !demo) track('roast_card'); }, [phase, demo]);
+
   // Auto-advance once the score has landed and nobody is mid-question
   const lifting = phase === 'lift' || (phase === 'looking' && fastFailed && (!!deep || !!deepError));
   useEffect(() => {
@@ -209,12 +212,14 @@ function RoastInner() {
 
   const answer = (a: string | null) => {
     const q = questions[qIndex];
+    track(a ? 'roast_answered' : 'roast_skipped');
     if (a && q) setAnswers(x => [...x, { question: q.text, answer: a }]);
     setQIndex(i => (a === null ? questions.length : i + 1)); // Skip ends the questions
   };
 
   const swapVoice = async () => {
     const next: PersonaId = persona === 'friend' ? 'editor' : 'friend';
+    track('voice_switch');
     if (lines[next]) { setPersona(next); return; }
     setVoiceBusy(true);
     try {
@@ -228,6 +233,7 @@ function RoastInner() {
   };
 
   const challenge = () => {
+    track('roast_to_battle');
     if (file) setPendingShot(file, 'pick');
     router.push('/');
   };
@@ -316,7 +322,7 @@ function RoastInner() {
             )}
           </div>
         )}
-        <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-controls="more"
+        <button type="button" onClick={() => { if (!open) track('more_fixes'); setOpen(o => !o); }} aria-expanded={open} aria-controls="more"
           className="self-start min-h-11 px-4 rounded-full border-2 border-ink/20 bg-ink/[0.04] flex items-center gap-2 font-body font-black text-[13px] text-ink touch-manipulation">
           {open ? 'Show less' : noNotes ? (more.length ? 'One tiny polish + the score' : 'How the score is made') : `${more.length ? `${more.length} more fix${more.length > 1 ? 'es' : ''} + ` : ''}the score`}
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform .3s' }}><path d="M6 9l6 6 6-6" /></svg>

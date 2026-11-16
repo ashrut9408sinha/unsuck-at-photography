@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { track } from '@/lib/track';
 
 const KEY = 'unsuck_theme';
 
@@ -14,6 +15,7 @@ export default function ThemeToggle() {
   useEffect(() => { setDark(document.documentElement.dataset.theme === 'dark'); }, []);
   const flip = () => {
     const next = !dark;
+    track('theme_toggle');
     document.documentElement.dataset.theme = next ? 'dark' : 'light';
     try { localStorage.setItem(KEY, next ? 'dark' : 'light'); } catch { /* private mode */ }
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', next ? '#141210' : '#E14A1E');

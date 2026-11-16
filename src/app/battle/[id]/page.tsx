@@ -1,6 +1,7 @@
 'use client';
 
-import { Suspense, useEffect, useState, useCallback } from 'react';
+import { Suspense, useEffect, useState, useCallback, useRef } from 'react';
+import { track } from '@/lib/track';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import { BattleVerdict, BattleMetric, PersonaId } from '@/types';
 import { resizeImageToBase64 } from '@/lib/colorAnalysis';
@@ -101,6 +102,14 @@ function BattlePageInner() {
 
   useEffect(() => { fetchBattle(); }, [fetchBattle]);
 
+  // Analytics: a friend opening the link, and anyone seeing a verdict (once per page view)
+  const seen = useRef<string | null>(null);
+  useEffect(() => {
+    if (!battle || role === undefined) return;
+    const k = verdict && battle.photoBUrl ? 'verdict_view' : role === null ? 'friend_open' : null;
+    if (k && seen.current !== k) { seen.current = k; track(k); }
+  }, [battle, verdict, role]);
+
   // A player who sees the verdict gets it folded into their stats (idempotent per battle + slot)
   useEffect(() => {
     if (verdict && (role === 'A' || role === 'B')) recordMine(verdict, role);
@@ -124,7 +133,7 @@ function BattlePageInner() {
   const handleOpponentUpload = useCallback(async (raw: File) => {
     if (submitting || !battle) return;
     let file: File;
-    try { file = await normalizePhoto(raw); } catch (e) { setSubmitError((e as Error).message); return; }
+    try { file = await normalizePhoto(raw); } catch (e) { track('photo_error'); setSubmitError((e as Error).message); return; }
     setSubmitting(true);
     setMyShotUrl(URL.createObjectURL(file));
     setSubmitError(null);
@@ -140,6 +149,7 @@ function BattlePageInner() {
       const data = await r.json();
       if (data.verdict) {
         addMyBattle({ id, role: 'B', metric: battle.metric, createdAt: Date.now() });
+        track('friend_played');
         setRole('B');
         await fetchBattle();
       } else {
@@ -181,6 +191,7 @@ function BattlePageInner() {
     const winnerPublic = winnerSlot === 'A' ? (battle.ownerName || 'The challenger') : (battle.opponentName || 'The friend');
 
     const share = async () => {
+      track('share_result');
       const r = await shareOrCopy({
         title: `${metricLabel} battle`,
         text: `${winnerPublic} won the ${metricLabel.toLowerCase()} battle. See why:`,
@@ -207,7 +218,7 @@ function BattlePageInner() {
             ? { label: shareNote ?? 'Share result →', onClick: share }
             : { label: 'Start your own battle →', onClick: () => router.push('/') }}
           secondary={role
-            ? { label: role === 'A' ? 'Rematch' : `Challenge ${battle.ownerName || 'them'} back`, onClick: () => router.push('/') }
+            ? { label: role === 'A' ? 'Rematch' : `Challenge ${battle.ownerName || 'them'} back`, onClick: () => { track('rematch'); router.push('/'); } }
             : undefined}
         />
       </>

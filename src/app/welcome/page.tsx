@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { track } from '@/lib/track';
 import { useEffect, useRef, useState } from 'react';
 import { Logo, btnPrimary } from '@/components/ui/kit';
 import ThemeToggle from '@/components/ui/ThemeToggle';
@@ -54,13 +55,14 @@ function Shot({ s, n }: { s: FtueShot; n: number }) {
 // First visit: a one-pager that shows the Judge on real, good photos, then hands over to Add your shot.
 export default function WelcomePage() {
   const [heroRef, heroOn] = useReveal<HTMLDivElement>();
-  const markSeen = () => { try { localStorage.setItem(INTRO_KEY, '1'); } catch { /* private mode */ } };
+  useEffect(() => { track('welcome_view'); }, []);
+  const markSeen = (how: 'welcome_start' | 'welcome_skip') => { track(how); try { localStorage.setItem(INTRO_KEY, '1'); } catch { /* private mode */ } };
 
   return (
     <div className="min-h-dvh px-5 pt-5 pb-28">
       <div className="flex items-center justify-between mb-10">
         <Logo href={null} />
-        <div className="flex items-center gap-2"><ThemeToggle /><Link href="/" onClick={markSeen} className="h-8 px-3.5 rounded-full border-2 border-ink/30 flex items-center font-body font-black text-[10px] tracking-[0.1em] uppercase text-ink/70">Skip</Link></div>
+        <div className="flex items-center gap-2"><ThemeToggle /><Link href="/" onClick={() => markSeen('welcome_skip')} className="h-8 px-3.5 rounded-full border-2 border-ink/30 flex items-center font-body font-black text-[10px] tracking-[0.1em] uppercase text-ink/70">Skip</Link></div>
       </div>
 
       <div ref={heroRef} className="mb-6">
@@ -83,7 +85,7 @@ export default function WelcomePage() {
       {/* Always one tap away */}
       <div className="fixed inset-x-0 bottom-0 px-5 pb-5 pt-8 bg-gradient-to-t from-panel via-panel/90 to-transparent">
         <div className="max-w-lg mx-auto">
-          <Link href="/" onClick={markSeen} className={btnPrimary}>＋ Add your first shot</Link>
+          <Link href="/" onClick={() => markSeen('welcome_start')} className={btnPrimary}>＋ Add your first shot</Link>
         </div>
       </div>
     </div>

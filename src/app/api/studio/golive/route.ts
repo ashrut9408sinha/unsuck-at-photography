@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { promises as dns } from 'node:dns';
 import { execFileSync } from 'node:child_process';
 import { latestRun } from '@/evals/agent';
+import { productAnalytics } from '@/evals/analytics';
+import { istDay } from '@/lib/events';
 
 // Studio's Go live tab (local development ONLY: 404 in production, loopback only).
 // Reads PRODUCTION telemetry through Upstash's REST API with the read-only token, so nothing here can write.
@@ -93,11 +95,22 @@ export async function GET(req: NextRequest) {
   const dirty = sh('git', ['status', '--porcelain']); const ahead = sh('git', ['rev-list', '--count', '@{u}..HEAD']);
   checks.push({ id: 'git', label: 'Code saved to GitHub', ok: dirty === '' && ahead === '0', detail: `${dirty ? dirty.split('\n').length + ' uncommitted files' : 'committed'}; ${ahead === null ? 'branch not tracking GitHub' : ahead + ' commits not pushed'}` });
 
+  // Product analytics (users, retention, funnel, features), production only
+  let product: unknown = null;
+  if (connected) {
+    const spend30 = calls.filter(c => now - c.ts < 30 * day).reduce((s, r) => s + ((r.inr as number) || 0), 0);
+    const photoCalls: Record<string, number> = { 'roast-deep': 1, battle: 2, compare: 2 };
+    const perDay: Record<string, number> = {};
+    for (const c of calls) if (c.ok && photoCalls[c.label as string]) perDay[istDay(c.ts)] = (perDay[istDay(c.ts)] ?? 0) + photoCalls[c.label as string];
+    try { product = await productAnalytics(spend30, Object.entries(perDay).map(([d, n]) => ({ day: d, n }))); }
+    catch (e) { product = { error: (e as Error).message }; }
+  }
+
   // Eval results (saved locally by the eval agent) ride along on each roast
   const run = await latestRun();
   const evals = new Map((run?.results ?? []).map(e => [e.id, e]));
   return NextResponse.json({
-    env: envWanted, checks, kpis,
+    env: envWanted, checks, kpis, product,
     evalRun: run ? { at: run.at, n: run.n, passRate: run.passRate, spentInr: run.spentInr, budgetInr: run.budgetInr, stoppedForBudget: run.stoppedForBudget, judgeModel: run.judgeModel, byCheck: run.byCheck, worst: run.worst, recommendations: run.recommendations } : null,
     agents: Object.values(agents).sort((a, b) => b.inr - a.inr),
     feed: roasts.slice(0, 60).map(r => ({ ...r, eval: evals.get(String(r.id)) ?? null, thumbUrl: r.thumb ? `/api/studio/golive?thumb=${encodeURIComponent(String(r.id))}` : null })),

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { track } from '@/lib/track';
 import ScanOverlay from '@/components/roast/ScanOverlay';
 import MoveDiagram from '@/components/roast/MoveDiagram';
 import FramingDiagram from '@/components/roast/FramingDiagram';
@@ -84,7 +85,7 @@ export function BattleRoastPanel({ photoUrl, roast, status, title = 'While you w
               {deep.frame && <FramingDiagram frame={deep.frame} photoUrl={photoUrl} />}
             </div>
           )}
-          <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
+          <button type="button" onClick={() => { if (!open) track('wait_roast_open'); setOpen(o => !o); }} aria-expanded={open}
             className="self-start min-h-10 px-4 rounded-full border-2 border-ink/20 bg-ink/[0.04] font-body font-black text-[12.5px] touch-manipulation">
             {open ? 'Show less' : 'See the full roast'}
           </button>
