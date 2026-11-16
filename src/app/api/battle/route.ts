@@ -5,6 +5,13 @@ import { BattleState, BattleMetric, PersonaId } from '@/types';
 
 export const maxDuration = 60;
 
+// Names are shown to the other player — keep them short and plain
+function cleanName(v: unknown): string | undefined {
+  if (typeof v !== 'string') return undefined;
+  const n = v.replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
+  return n || undefined;
+}
+
 export async function GET(req: NextRequest) {
   const id = req.nextUrl.searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 });
@@ -47,24 +54,29 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
 
     if (body.action === 'create') {
-      const { base64, metric, persona, sessionId } = body as {
+      const { base64, metric, persona, sessionId, name } = body as {
         base64: string;
         metric: BattleMetric;
         persona: PersonaId;
         sessionId: string;
+        name?: string;
       };
 
       if (!base64 || !metric || !persona) {
         return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
       }
 
-      const id = crypto.randomUUID().replace(/-/g, '').substring(0, 8);
+      // The phone may pick the id itself, so swipe-to-challenge can share the link before this request finishes
+      const wanted = typeof body.id === 'string' && /^[a-f0-9]{8}$/.test(body.id) ? body.id : null;
+      if (wanted && await getBattle(wanted)) return NextResponse.json({ error: 'Id taken' }, { status: 409 });
+      const id = wanted ?? crypto.randomUUID().replace(/-/g, '').substring(0, 8);
 
       const state: BattleState = {
         id,
         photoAUrl: `/api/battle?id=${id}&slot=A`,
         photoABase64: base64,
         photoASessionId: sessionId ?? 'anon',
+        ownerName: cleanName(name),
         metric,
         persona,
         createdAt: Date.now(),
@@ -91,11 +103,13 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === 'respond') {
-      const { id, base64, sessionId } = body as {
+      const { id, base64, sessionId, name } = body as {
         id: string;
         base64: string;
         sessionId: string;
+        name?: string;
       };
+      const opponentName = cleanName(name);
 
       if (!id || !base64) {
         return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
@@ -106,12 +120,16 @@ export async function POST(req: NextRequest) {
       if (battle.verdictJson) return NextResponse.json({ error: 'Battle already resolved' }, { status: 409 });
       if (battle.photoBUrl) return NextResponse.json({ error: 'Opponent already submitted' }, { status: 409 });
 
-      const verdict = await judgeBattle(battle.photoABase64, base64, battle.metric, battle.persona);
+      const verdict = await judgeBattle(battle.photoABase64, base64, battle.metric, battle.persona, 'battle', {
+        a: battle.ownerName,
+        b: opponentName,
+      });
 
       await updateBattle(id, {
         photoBUrl: `/api/battle?id=${id}&slot=B`,
         photoBBase64: base64,
         photoBSessionId: sessionId ?? 'anon',
+        opponentName,
         verdictJson: JSON.stringify(verdict),
         resolvedAt: Date.now(),
       });

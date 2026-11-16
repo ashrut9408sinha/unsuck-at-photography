@@ -1,19 +1,21 @@
 'use client';
 
-import { Suspense, useEffect, useState, useCallback, useRef } from 'react';
+import { Suspense, useEffect, useState, useCallback } from 'react';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import { BattleVerdict, BattleMetric, PersonaId } from '@/types';
 import { resizeImageToBase64 } from '@/lib/colorAnalysis';
 import VersusCard from '@/components/battle/VersusCard';
-import RoundStats from '@/components/summary/RoundStats';
+import ScanOverlay from '@/components/roast/ScanOverlay';
+import { Logo, METRIC_LABELS, btnPrimary, eyebrow } from '@/components/ui/kit';
 import { recordRound, scoresForSlot, RoundResult } from '@/lib/storage';
+import { addMyBattle, getName, myRoleIn, peekPendingShot, setName as saveName, setPendingShot } from '@/lib/me';
 
 interface PublicBattle {
   id: string;
   photoAUrl: string;
-  photoASessionId: string;
   photoBUrl?: string;
-  photoBSessionId?: string;
+  ownerName?: string;
+  opponentName?: string;
   metric: BattleMetric;
   persona: PersonaId;
   verdictJson?: string;
@@ -21,42 +23,55 @@ interface PublicBattle {
   resolvedAt?: number;
 }
 
-const METRIC_LABELS: Record<BattleMetric, string> = {
-  composition: 'Composition',
-  vibe: 'Vibe',
-  creativity: 'Creativity',
-  roast: 'Roast-worthiness',
-  goofy: 'Goofiness',
-};
+// A = started it, B = answered it, null = someone opening a shared link
+type Role = 'A' | 'B' | null;
 
-function LoadingView() {
+function LoadingView({ text = 'Loading…' }: { text?: string }) {
   return (
-    <div className="min-h-dvh bg-panel flex items-center justify-center">
+    <div className="min-h-dvh flex items-center justify-center">
       <div className="text-center space-y-3">
         <div className="w-3 h-3 rounded-full bg-blast mx-auto animate-pulse" />
-        <p className="font-body font-black text-xs text-ink/40 uppercase tracking-widest">Loading…</p>
+        <p className={`${eyebrow} text-xs text-ink/40`}>{text}</p>
       </div>
     </div>
   );
+}
+
+async function shareOrCopy(data: { title: string; text: string; url: string }): Promise<'shared' | 'copied' | 'cancelled'> {
+  if (navigator.share) {
+    try { await navigator.share(data); return 'shared'; } catch { return 'cancelled'; }
+  }
+  try { await navigator.clipboard.writeText(`${data.text} ${data.url}`); return 'copied'; } catch { return 'cancelled'; }
 }
 
 function BattlePageInner() {
   const { id } = useParams<{ id: string }>();
   const searchParams = useSearchParams();
   const router = useRouter();
-  const isOwner = searchParams.get('owner') === 'true';
+  const ownerParam = searchParams.get('owner') === 'true';
 
+  const [role, setRole] = useState<Role | undefined>(undefined);
   const [battle, setBattle] = useState<PublicBattle | null>(null);
   const [verdict, setVerdict] = useState<BattleVerdict | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [shareNote, setShareNote] = useState<string | null>(null);
+  const [sent, setSent] = useState(searchParams.get('sent') === '1');
   const [round, setRound] = useState<RoundResult | null>(null);
+  const [name, setName] = useState('');
+  const [roasting, setRoasting] = useState(false);
+  const [myShotUrl, setMyShotUrl] = useState<string | null>(null);
 
-  // Fold this battle into the player's stats. Called only where a player's verdict
-  // arrives (owner load/poll, opponent submit) — spectators never count. Repeats are ignored.
+  // Role and name live in localStorage — read them after mount
+  useEffect(() => {
+    const known = myRoleIn(id);
+    setRole(ownerParam ? 'A' : known);
+    setName(getName());
+  }, [id, ownerParam]);
+
+  // Fold this battle into a player's stats. Spectators never count; repeats are ignored.
   const recordMine = useCallback((v: BattleVerdict, slot: 'A' | 'B') => {
     const fix = slot === 'A' ? v.fixA : v.fixB;
     setRound(recordRound({
@@ -66,263 +81,273 @@ function BattlePageInner() {
       homework: fix ? [fix] : [],
     }));
   }, [id]);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const fetchBattle = useCallback(async () => {
+  const fetchBattle = useCallback(async (): Promise<PublicBattle | null> => {
     try {
       const r = await fetch(`/api/battle?id=${id}`);
-      if (!r.ok) { setError('Battle not found or expired'); setLoading(false); return; }
+      if (!r.ok) { setError('This battle expired or never existed.'); return null; }
       const data: PublicBattle = await r.json();
       setBattle(data);
-      if (data.verdictJson) {
-        const v: BattleVerdict = JSON.parse(data.verdictJson);
-        setVerdict(v);
-        if (isOwner) recordMine(v, 'A');
-      }
-      setLoading(false);
+      if (data.verdictJson) setVerdict(JSON.parse(data.verdictJson));
+      return data;
     } catch {
-      setError('Failed to load battle');
+      setError('Couldn’t load this battle.');
+      return null;
+    } finally {
       setLoading(false);
     }
-  }, [id, isOwner, recordMine]);
+  }, [id]);
 
   useEffect(() => { fetchBattle(); }, [fetchBattle]);
 
-  // Poll every 5s if owner is waiting for opponent
+  // A player who sees the verdict gets it folded into their stats (idempotent per battle + slot)
   useEffect(() => {
-    if (!isOwner || verdict || !battle || battle.verdictJson) return;
-    pollRef.current = setInterval(async () => {
-      const r = await fetch(`/api/battle?id=${id}`);
-      if (!r.ok) return;
-      const data: PublicBattle = await r.json();
-      if (data.verdictJson) {
-        const v: BattleVerdict = JSON.parse(data.verdictJson);
-        setBattle(data);
-        setVerdict(v);
-        recordMine(v, 'A');
-        if (pollRef.current) clearInterval(pollRef.current);
-      }
-    }, 5000);
-    return () => { if (pollRef.current) clearInterval(pollRef.current); };
-  }, [id, isOwner, verdict, battle, recordMine]);
+    if (verdict && (role === 'A' || role === 'B')) recordMine(verdict, role);
+  }, [verdict, role, recordMine]);
+
+  // Owner waiting: poll every 5s until the friend plays
+  useEffect(() => {
+    if (role !== 'A' || !battle || battle.verdictJson) return;
+    const t = setInterval(() => { fetchBattle(); }, 5000);
+    return () => clearInterval(t);
+  }, [role, battle, fetchBattle]);
 
   const handleOpponentUpload = useCallback(async (file: File) => {
-    if (submitting) return;
+    if (submitting || !battle) return;
     setSubmitting(true);
+    setMyShotUrl(URL.createObjectURL(file));
     setSubmitError(null);
+    const myName = name.trim();
+    if (myName) saveName(myName);
     try {
       const base64 = await resizeImageToBase64(file, 768);
       const r = await fetch('/api/battle', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'respond', id, base64, sessionId: crypto.randomUUID() }),
+        body: JSON.stringify({ action: 'respond', id, base64, name: myName, sessionId: crypto.randomUUID() }),
       });
       const data = await r.json();
       if (data.verdict) {
-        setVerdict(data.verdict);
-        recordMine(data.verdict, 'B');
+        addMyBattle({ id, role: 'B', metric: battle.metric, createdAt: Date.now() });
+        setRole('B');
         await fetchBattle();
       } else {
-        // Stay on the upload view so they can retry
-        setSubmitError(data.error || 'The judge tripped up. Try again.');
+        // Stay here so they can retry with the same or another photo
+        setSubmitError(data.error || 'The Judge tripped up. Try again.');
       }
     } catch {
-      setSubmitError('Failed to submit photo — please try again');
+      setSubmitError('Couldn’t send your photo. Try again.');
     }
     setSubmitting(false);
-  }, [id, submitting, fetchBattle, recordMine]);
+  }, [id, battle, name, submitting, fetchBattle]);
 
-  const handleShare = useCallback(async () => {
-    const shareUrl = `${window.location.origin}/battle/${id}`;
-    if (navigator.share) {
+  const roastMine = useCallback(async () => {
+    if (!battle || roasting) return;
+    setRoasting(true);
+    let file = peekPendingShot(id);
+    if (!file) {
+      // After a reload the original is gone — roast the stored copy instead
       try {
-        await navigator.share({
-          title: `Beat my ${battle?.metric ? METRIC_LABELS[battle.metric] : 'photo'}!`,
-          text: `Think you can beat my photo on ${battle?.metric ? METRIC_LABELS[battle.metric] : 'this metric'}? Let the AI decide.`,
-          url: shareUrl,
-        });
-      } catch { /* cancelled */ }
-    } else {
-      await navigator.clipboard.writeText(shareUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+        const blob = await (await fetch(battle.photoAUrl)).blob();
+        file = new File([blob], 'your-shot.jpg', { type: blob.type || 'image/jpeg' });
+      } catch {
+        setRoasting(false);
+        return;
+      }
     }
-  }, [id, battle]);
+    setPendingShot(file, 'roast');
+    router.push('/roast');
+  }, [battle, id, roasting, router]);
 
-  if (loading) return <LoadingView />;
+  if (loading || role === undefined) return <LoadingView />;
 
   if (error || !battle) {
     return (
-      <div className="min-h-dvh bg-panel flex flex-col items-center justify-center px-5 gap-4">
+      <div className="min-h-dvh flex flex-col items-center justify-center px-5 gap-4">
         <span className="w-3 h-3 rounded-full bg-ink" />
-        <p className="font-body font-black text-lg text-ink text-center">{error || 'Battle not found'}</p>
-        <button onClick={() => router.push('/')} className="font-body font-black text-sm text-ink/50 underline touch-manipulation">
-          Go home
+        <p className="font-body font-black text-lg text-center">{error || 'Battle not found'}</p>
+        <button onClick={() => router.push('/')} className="font-body font-black text-sm text-ink/50 underline min-h-11 touch-manipulation">
+          Start your own
         </button>
       </div>
     );
   }
 
-  // Verdict view — both photos + VS card
+  const metricLabel = METRIC_LABELS[battle.metric];
+  const ownerName = battle.ownerName || 'Your friend';
+  const shareUrl = typeof window !== 'undefined' ? `${window.location.origin}/battle/${id}` : '';
+
+  // ── Verdict ──────────────────────────────────────────────────────
   if (verdict && battle.photoBUrl) {
+    const winnerSlot = verdict.winner;
+    const labelA = role === 'A' ? 'You' : battle.ownerName || 'Challenger';
+    const labelB = role === 'B' ? 'You' : battle.opponentName || 'Friend';
+    const winnerLabel = winnerSlot === 'A' ? labelA : labelB;
+    const headline = winnerLabel === 'You' ? 'You win' : `${winnerLabel} wins`;
+    const winnerPublic = winnerSlot === 'A' ? (battle.ownerName || 'The challenger') : (battle.opponentName || 'The friend');
+
+    const share = async () => {
+      const r = await shareOrCopy({
+        title: `${metricLabel} battle`,
+        text: `${winnerPublic} won the ${metricLabel.toLowerCase()} battle. See why:`,
+        url: shareUrl,
+      });
+      if (r === 'copied') { setShareNote('Link copied'); setTimeout(() => setShareNote(null), 2000); }
+    };
+
     return (
-      <div className="min-h-dvh bg-panel overflow-y-auto">
+      <>
         <VersusCard
           photoAUrl={battle.photoAUrl}
           photoBUrl={battle.photoBUrl}
           verdict={verdict}
           metric={battle.metric}
-          isOwner={isOwner}
-          onRematch={() => router.push('/')}
+          labelA={labelA}
+          labelB={labelB}
+          mine={role}
+          headline={headline}
+          round={role ? round : null}
+          primary={role
+            ? { label: shareNote ?? 'Share result →', onClick: share }
+            : { label: 'Start your own battle →', onClick: () => router.push('/') }}
+          secondary={role
+            ? { label: role === 'A' ? 'Rematch' : `Challenge ${battle.ownerName || 'them'} back`, onClick: () => router.push('/') }
+            : undefined}
         />
-        {round && <RoundStats before={round.before} after={round.after} />}
-      </div>
+      </>
     );
   }
 
-  // Owner waiting — share link, poll for result
-  if (isOwner) {
-    const shareUrl = typeof window !== 'undefined' ? `${window.location.origin}/battle/${id}` : '';
+  // ── Challenge out: now send it ───────────────────────────────────
+  if (role === 'A') {
+    const send = async () => {
+      const who = battle.ownerName ? `${battle.ownerName} thinks` : 'I think';
+      const r = await shareOrCopy({
+        title: `${metricLabel} battle`,
+        text: `${who} this beats yours. ${metricLabel} battle, add your shot:`,
+        url: shareUrl,
+      });
+      if (r !== 'cancelled') setSent(true);
+      if (r === 'copied') { setShareNote('Link copied'); setTimeout(() => setShareNote(null), 2000); }
+    };
+
     return (
-      <div className="flex flex-col min-h-dvh bg-panel px-5 py-5">
-        {/* Logo */}
-        <div className="flex items-center gap-2 mb-5">
-          <span className="w-3 h-3 rounded-full bg-ink shrink-0" aria-hidden="true" />
-          <span className="font-display font-bold text-2xl text-ink leading-none">unsuck</span>
+      <div className="min-h-dvh flex flex-col px-5 py-5">
+        <div className="flex items-center justify-between mb-4">
+          <Logo />
+          <span className={`${eyebrow} text-ink/45`}>{metricLabel} battle</span>
         </div>
 
-        {/* Their photo */}
-        <div className="relative mb-4">
-          <div className="absolute -top-3.5 right-5 w-8 h-8 rounded-full bg-blast z-10 pointer-events-none" aria-hidden="true" />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={battle.photoAUrl} alt="Your photo" className="w-full object-cover" style={{ aspectRatio: '4/3' }} />
-        </div>
+        <h1 className="font-body font-black text-[40px] leading-none tracking-tight mb-5">Now send it.</h1>
 
-        {/* Metric */}
-        <div className="mb-3">
-          <p className="font-body font-black text-[10px] tracking-widest text-ink/40 uppercase mb-1">Competing on</p>
-          <p className="font-body font-black text-2xl text-ink uppercase leading-tight">{METRIC_LABELS[battle.metric]}</p>
-        </div>
-
-        <div className="border-t-2 border-dotted border-ink/35 mb-4" />
-
-        {/* Waiting animation */}
-        <div className="flex-1 flex flex-col items-center justify-center text-center gap-3 mb-6">
-          <div className="flex gap-1.5">
-            {[0, 150, 300].map(delay => (
-              <div key={delay} className="w-2 h-2 rounded-full bg-blast animate-bounce" style={{ animationDelay: `${delay}ms` }} />
-            ))}
+        <div className="grid grid-cols-2 gap-3 mb-5">
+          <div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={battle.photoAUrl} alt="Your shot" className="w-full aspect-[3/4] object-cover bg-ink/10" />
+            <p className={`${eyebrow} text-blast mt-1.5`}>You</p>
           </div>
-          <p className="font-body font-black text-xl text-ink uppercase">Waiting for opponent</p>
-          <p className="font-body text-xs text-ink/50 max-w-[220px] leading-snug">
-            Share the link — they upload their shot and the AI judges instantly
-          </p>
+          <div>
+            <div className="relative aspect-[3/4] bg-ink/[0.06] flex items-center justify-center text-center px-3">
+              <div className="absolute inset-0 scan-corners dark" aria-hidden="true" />
+              <span className="font-body font-black text-[11px] tracking-[0.12em] uppercase text-ink/45 motion-safe:animate-pulse">Waiting for<br />their shot</span>
+            </div>
+            <p className={`${eyebrow} text-ink/40 mt-1.5`}>Your friend</p>
+          </div>
         </div>
 
-        {/* Share link display */}
-        <div className="bg-ink/5 rounded-2xl px-4 py-3 mb-3 flex items-center gap-3">
-          <p className="font-body text-xs text-ink/50 flex-1 truncate">{shareUrl}</p>
-          <button
-            onClick={handleShare}
-            className="font-body font-black text-xs text-blast uppercase shrink-0 touch-manipulation"
-          >
-            {copied ? 'Copied!' : 'Copy'}
-          </button>
-        </div>
+        <button type="button" onClick={send} className={btnPrimary}>
+          {shareNote ?? (sent ? 'Sent. Send to another →' : 'Send to a friend →')}
+        </button>
+        <p className="font-body text-xs text-ink/50 text-center mt-2.5 break-all">{shareUrl.replace(/^https?:\/\//, '')}</p>
+
+        <div className="flex-1 min-h-8" />
 
         <button
-          onClick={handleShare}
-          className="w-full bg-blast text-ink rounded-full py-4 font-body font-black text-base uppercase tracking-wide touch-manipulation active:opacity-80"
+          type="button"
+          onClick={roastMine}
+          disabled={roasting}
+          className="border-t-2 border-dotted border-ink/35 py-4 flex items-center justify-between gap-3 text-left touch-manipulation active:opacity-70"
         >
-          Share challenge →
+          <span className="flex flex-col gap-0.5">
+            <span className="font-body font-black text-[15px]">While you wait</span>
+            <span className="font-body text-[13px] text-ink/55">{roasting ? 'Opening the roast…' : 'Get this shot roasted on its own'}</span>
+          </span>
+          <span className="font-body font-black text-lg" aria-hidden="true">→</span>
         </button>
+        <p className="font-body text-xs text-ink/45">It stays on your home screen until they play. You’ll see the result here.</p>
       </div>
     );
   }
 
-  // Opponent upload view
-  return (
-    <div className="flex flex-col min-h-dvh bg-panel px-5 py-5">
-      {/* Logo */}
-      <div className="flex items-center gap-2 mb-4">
-        <span className="w-3 h-3 rounded-full bg-ink shrink-0" aria-hidden="true" />
-        <span className="font-display font-bold text-2xl text-ink leading-none">unsuck</span>
+  // ── Friend just added their shot: the Judge looks at both ────────
+  if (submitting && myShotUrl) {
+    return (
+      <div className="min-h-dvh flex flex-col px-5 py-5">
+        <div className="flex items-center justify-between mb-4">
+          <Logo />
+          <span className={`${eyebrow} text-ink/45`}>{metricLabel} battle</span>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          {[{ url: battle.photoAUrl, label: ownerName }, { url: myShotUrl, label: 'You' }].map((x, i) => (
+            <div key={i} className="min-w-0 rise-in" style={{ animationDelay: `${i * 90}ms` }}>
+              <div className="relative aspect-[3/4] overflow-hidden bg-ink/10">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={x.url} alt={x.label} className="absolute inset-0 w-full h-full object-cover" />
+                <ScanOverlay caption={false} />
+              </div>
+              <p className={`${eyebrow} mt-1.5 ${i ? 'text-blast' : 'text-ink/45'} truncate`}>{x.label}</p>
+            </div>
+          ))}
+        </div>
+        <div className="flex items-center gap-3 mt-6" role="status">
+          <span className="w-2.5 h-2.5 rounded-full bg-blast motion-safe:animate-pulse" aria-hidden="true" />
+          <p className="font-body font-black text-[15px]">The Judge is looking at both…</p>
+        </div>
+        <p className="font-body text-[13px] text-ink/55 mt-1">One winner. No take-backs.</p>
       </div>
+    );
+  }
 
-      {/* Headline */}
-      <h1
-        className="font-body font-black text-ink uppercase leading-none mb-4"
-        style={{ fontSize: 'clamp(32px, 10vw, 40px)', letterSpacing: '-0.02em' }}
-      >
-        Beat this<br />photo →
+  // ── Friend opens the link ────────────────────────────────────────
+  return (
+    <div className="min-h-dvh flex flex-col px-5 py-5">
+      <div className="mb-4"><Logo /></div>
+
+      <p className={`${eyebrow} text-[11px] text-blast mb-1`}>● {metricLabel} battle</p>
+      <h1 className="font-body font-black leading-none tracking-tight mb-4" style={{ fontSize: 'clamp(32px, 10vw, 40px)' }}>
+        {ownerName} thinks<br />this beats yours.
       </h1>
 
-      {/* Challenge photo */}
-      <div className="relative mb-4">
-        <div className="absolute -top-3.5 right-5 w-8 h-8 rounded-full bg-blast z-10 pointer-events-none" aria-hidden="true" />
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={battle.photoAUrl} alt="Challenge photo" className="w-full object-cover" style={{ aspectRatio: '4/3' }} />
-        <div className="absolute bottom-3 left-3">
-          <span className="font-body font-black text-[10px] tracking-wide bg-ink text-panel rounded-full px-3 py-1.5 uppercase">
-            Competing on {METRIC_LABELS[battle.metric]}
-          </span>
-        </div>
-      </div>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={battle.photoAUrl} alt={`${ownerName}’s shot`} className="w-full max-h-[38dvh] object-cover bg-ink/10 mb-5" />
 
-      <div className="border-t-2 border-dotted border-ink/35 mb-4" />
+      <label className="flex flex-col gap-1.5 mb-4">
+        <span className={`${eyebrow} text-[11px] text-ink/45`}>Your name</span>
+        <input
+          value={name}
+          onChange={e => setName(e.target.value)}
+          maxLength={24}
+          autoComplete="given-name"
+          placeholder={battle.ownerName ? `So ${battle.ownerName} knows who won` : 'So they know who won'}
+          className="h-12 rounded-full border border-ink/25 bg-transparent px-[18px] font-body text-sm text-ink placeholder:text-ink/40 outline-none focus:border-ink/60"
+        />
+      </label>
 
-      {/* Upload area */}
-      <div className="flex-1 flex flex-col gap-3">
-        <p className="font-body font-black text-[10px] tracking-widest text-ink/40 uppercase">Your shot</p>
-        {submitError && !submitting && (
-          <p role="alert" className="font-body text-xs text-danger">{submitError}</p>
-        )}
+      <div className="flex-1 min-h-4" />
 
-        <label
-          className={`flex flex-col items-center justify-center border-2 border-dashed border-ink/25 rounded-2xl py-10 cursor-pointer touch-manipulation transition-colors ${submitting ? 'opacity-50 pointer-events-none' : 'hover:border-blast/50 active:bg-ink/5'}`}
-        >
-          {submitting ? (
-            <div className="text-center space-y-2">
-              <div className="w-3 h-3 rounded-full bg-blast mx-auto animate-pulse" />
-              <p className="font-body font-black text-sm text-ink/60 uppercase tracking-wide">Judging…</p>
-              <p className="font-body text-xs text-ink/40">This takes a few seconds</p>
-            </div>
-          ) : (
-            <div className="text-center space-y-2">
-              <div className="w-12 h-12 rounded-full bg-blast/15 flex items-center justify-center mx-auto">
-                <span className="font-body font-black text-2xl text-blast leading-none">+</span>
-              </div>
-              <p className="font-body font-black text-sm text-ink uppercase tracking-wide">Pick your photo</p>
-              <p className="font-body text-xs text-ink/40">AI judges in seconds</p>
-            </div>
-          )}
-          <input
-            type="file"
-            accept="image/*"
-            className="sr-only"
-            disabled={submitting}
-            onChange={e => { const f = e.target.files?.[0]; if (f) handleOpponentUpload(f); }}
-          />
-        </label>
+      {submitError && !submitting && <p role="alert" className="font-body text-xs text-danger text-center mb-2">{submitError}</p>}
 
-        {!submitting && (
-          <label className="flex items-center justify-center gap-2 font-body font-black text-sm text-ink/60 hover:text-ink rounded-full border border-ink/20 px-5 py-2 cursor-pointer touch-manipulation transition-colors active:bg-ink/5">
-            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
-            </svg>
-            Take a photo
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              className="sr-only"
-              disabled={submitting}
-              onChange={e => { const f = e.target.files?.[0]; if (f) handleOpponentUpload(f); }}
-            />
-          </label>
-        )}
-      </div>
+      <label className={`${btnPrimary} cursor-pointer ${submitting ? 'opacity-60 pointer-events-none' : ''}`} aria-busy={submitting}>
+        <input
+          type="file"
+          accept="image/*"
+          className="sr-only"
+          disabled={submitting}
+          onChange={e => { const f = e.target.files?.[0]; if (f) handleOpponentUpload(f); e.target.value = ''; }}
+        />
+        {submitting ? 'The Judge is looking…' : <><span aria-hidden="true">＋</span> Add your shot</>}
+      </label>
+      <p className="font-body text-xs text-ink/50 text-center mt-2.5">The Judge picks one. No take-backs.</p>
     </div>
   );
 }

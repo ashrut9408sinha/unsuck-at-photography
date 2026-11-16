@@ -1,0 +1,229 @@
+{
+ "840722e387": {
+  "fast": {
+   "roastLine": "You two look like cryptids caught on a blurry lake cam trying to reenact Michael Jackson's Thriller.",
+   "questions": [
+    {
+     "text": "Were you actually trying to skip stones or just posing?",
+     "options": [
+      "Skipping stones",
+      "Just goofing off",
+      "Serious dance move"
+     ]
+    }
+   ]
+  },
+  "deep": {
+   "score": 6,
+   "fixes": [
+    {
+     "observation": "The two stone-skippers are sinking into the muddy gray water at the bottom instead of popping against that gorgeous gold reflection.",
+     "fix": "Crouch down low so their upper bodies rise into the bright sunlit patch of the lake for a crisp silhouette."
+    },
+    {
+     "observation": "The red vertical sun flare looks like a tiny laser beam shooting out of the trees because your lens had a smudge on it.",
+     "fix": "Wipe your phone lens with the soft inside of your shirt before aiming directly into a sunset."
+    },
+    {
+     "observation": "Your shadows on their clothes and the rocky bank are washed out into a hazy, milky gray.",
+     "fix": "Pull the blacks slider down in editing to turn the pair into bold, ink-black silhouettes against the gold water."
+    }
+   ],
+   "skills": {
+    "composition": 6,
+    "exposure": 5,
+    "color": 7,
+    "sharpness": 5,
+    "creativity": 7
+   },
+   "move": {
+    "action": "crouch",
+    "dir": "down",
+    "target": [
+     0.49,
+     0.72
+    ]
+   },
+   "frame": {
+    "crop": [
+     0.15,
+     0.16,
+     0.72,
+     0.82
+    ],
+    "technique": "fill the frame",
+    "why": "Cuts distant buildings and centers the action under the sunbeam"
+   }
+  }
+ },
+ "1a100b0eff": {
+  "fast": {
+   "roastLine": "You matched your shirt to the entire gallery walls, but couldn't quite manage to sit dead center on that bench.",
+   "questions": [
+    {
+     "text": "Was the off-center bench intentional for a candid look?",
+     "options": [
+      "Yes, total accident!",
+      "Wanted it asymmetric"
+     ]
+    }
+   ]
+  },
+  "deep": {
+   "score": 8,
+   "fixes": [
+    {
+     "observation": "The white ceiling pipes and metal beams at the top are stealing the show from this awesome yellow hallway.",
+     "fix": "Tilt your lens down slightly or crop the top so the framed prints lead straight to the screen without the industrial clutter."
+    },
+    {
+     "observation": "Your camera position is just an inch off-center, making the floor tiles and bench slightly skewed.",
+     "fix": "Take a tiny half-step to the right to lock in that Wes Anderson-level symmetry with the center floor line."
+    },
+    {
+     "observation": "The bright blue projection screen is slightly washed out on the right side compared to the warm walls.",
+     "fix": "Tap the brightest part of the screen on your phone to lower the exposure a hair before shooting, or pull the highlights slider down in editing."
+    }
+   ],
+   "skills": {
+    "composition": 9,
+    "exposure": 7,
+    "color": 9,
+    "sharpness": 8,
+    "creativity": 8
+   },
+   "move": {
+    "action": "tilt",
+    "dir": "down",
+    "target": [
+     0.51,
+     0.14
+    ]
+   },
+   "frame": {
+    "crop": [
+     0.05,
+     0.18,
+     0.9,
+     0.82
+    ],
+    "technique": "symmetry",
+    "why": "Cuts the industrial ceilingpipes to lock in clean gallery symmetry."
+   }
+  }
+ },
+ "4b8be598ef": {
+  "fast": {
+   "roastLine": "You managed to make those tiny metal cups of chai look like giant planetary craters on a granite moon.",
+   "questions": [
+    {
+     "text": "Were you trying to show off the cool marble table or just keeping the chai safe?",
+     "options": [
+      "Table is the star",
+      "Just holding the chai",
+      "Accidental angle"
+     ]
+    }
+   ]
+  },
+  "deep": {
+   "score": 5,
+   "fixes": [
+    {
+     "observation": "The metal plate and kettle spout on the far left are photobombing your cozy tea moment.",
+     "fix": "Slide that extra tableware out of the shot before you press the shutter so the focus stays on the cups."
+    },
+    {
+     "observation": "The highlight on the back of your friend's hand and the plate is completely blown out and glowing.",
+     "fix": "Tap the brightest part of the hand on your screen and slide the exposure brightness down a notch."
+    },
+    {
+     "observation": "The black sleeve on the right is covered in stray white lint that catches the light.",
+     "fix": "Do a quick five-second lint brush with your hand or ask them to pull the sleeve back slightly."
+    }
+   ],
+   "skills": {
+    "composition": 5,
+    "exposure": 4,
+    "color": 6,
+    "sharpness": 6,
+    "creativity": 6
+   },
+   "move": {
+    "action": "step",
+    "dir": "right",
+    "target": [
+     0.05,
+     0.2
+    ]
+   },
+   "frame": {
+    "crop": [
+     0.08,
+     0.08,
+     0.85,
+     0.85
+    ],
+    "technique": "cut the clutter",
+    "why": "Drops the distracting metal edges and locks onto the tea."
+   }
+  }
+ },
+ "39e73287d0": {
+  "fast": {
+   "roastLine": "That little dandelion is fighting for its life against the moody storm clouds and an army of purple lupines.",
+   "questions": [
+    {
+     "text": "Were you trying to make the dandelion the tiny hero against the big sky?",
+     "options": [
+      "Yes, dramatic little hero",
+      "Just holding a weed",
+      "Accidental composition"
+     ]
+    }
+   ]
+  },
+  "deep": {
+   "score": 6,
+   "fixes": [
+    {
+     "observation": "The fluffy white dandelion disappears like a ghost against those bright grey clouds.",
+     "fix": "Rise up slightly and tilt your hand down so the dark green forest hill sits directly behind the puffball."
+    },
+    {
+     "observation": "The neon green boundary rope slicing across the bottom left looks like a crime scene in a fairytale.",
+     "fix": "Step closer to the lupine flowers and tilt the camera up to leave that rope and green post behind you."
+    },
+    {
+     "observation": "The metal ski-lift tower peeking out on the far left edge breaks the wild mountain illusion.",
+     "fix": "Shift your aim slightly to the right to keep only the purple blooms and mountains in the frame."
+    }
+   ],
+   "skills": {
+    "composition": 6,
+    "exposure": 7,
+    "color": 8,
+    "sharpness": 8,
+    "creativity": 6
+   },
+   "move": {
+    "action": "rise",
+    "dir": "up",
+    "target": [
+     0.48,
+     0.38
+    ]
+   },
+   "frame": {
+    "crop": [
+     0.12,
+     0.12,
+     0.75,
+     0.68
+    ],
+    "technique": "cut the clutter",
+    "why": "Drops the tourist rope and tower so the flowers take over."
+   }
+  }
+ }
+}

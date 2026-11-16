@@ -298,7 +298,7 @@ export default function ResultsPage() {
 
   useEffect(() => {
     if (overallStatus === 'idle' && analyses.length === 0) {
-      router.replace('/roast');
+      router.replace('/roast/classic');
     }
   }, [overallStatus, analyses.length, router]);
 
@@ -347,7 +347,7 @@ export default function ResultsPage() {
 
   const handleStartOver = () => {
     reset();
-    router.replace('/roast');
+    router.replace('/roast/classic');
   };
 
   const handleChallenge = async (metric: BattleMetric) => {

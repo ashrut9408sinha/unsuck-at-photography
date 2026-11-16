@@ -10,6 +10,9 @@ const CRITIQUE_MODEL = process.env.CRITIQUE_MODEL || 'gemini-3.1-pro-preview';
 const JUDGE_MODEL = process.env.JUDGE_MODEL || 'gemini-2.5-flash';
 const PATTERNS_MODEL = 'gemini-2.5-flash';
 const TRIAGE_MODEL = 'gemini-2.5-flash';
+// The new roast: a fast model writes the line while a deep model writes the fixes (bake-off, Nov 17)
+const ROAST_FAST_MODEL = process.env.ROAST_FAST_MODEL || 'gemini-3.5-flash-lite';
+const ROAST_DEEP_MODEL = process.env.ROAST_DEEP_MODEL || 'gemini-4-argon';
 
 function describeBrightnessZones(zones: BrightnessZone[]): string {
   if (!zones.length) return '';
@@ -48,7 +51,8 @@ export function isQuotaError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
   const status = 'status' in err ? err.status : undefined;
   const msg = 'message' in err && typeof err.message === 'string' ? err.message.toLowerCase() : '';
-  return status === 429 || msg.includes('quota');
+  // 429 = rate/daily quota; 402 = AI Studio prepaid credits ran out
+  return status === 429 || status === 402 || msg.includes('quota') || msg.includes('prepayment') || /\b402\b/.test(msg);
 }
 
 async function withRetry<T>(fn: () => Promise<T>, retries = 2): Promise<T> {
@@ -446,7 +450,7 @@ const PAIR_SCORES_SCHEMA = `  "fixA": <one specific next-time fix for Photo A, n
   (microScores rate each photo's absolute quality on that skill, independent of who wins — even when the round rewards the worse photo, score honestly)
   (All text fields are plain text — no markdown, no asterisks)`;
 
-const BATTLE_SYSTEM_PROMPT = `You are judging a head-to-head photo battle between two photographers. Photo A is the first image, Photo B is the second image.
+const BATTLE_SYSTEM_PROMPT = `You are judging a head-to-head photo battle between two photographers. Photo A is the first image, Photo B is the second image. Both players read the same verdict, so never say "you".
 
 Declare one winner. There MUST be a winner — no ties. If it's genuinely close, pick the better one and name exactly why.
 
@@ -455,6 +459,7 @@ Rules:
 - Keep verdict under 40 words. Keep each roast under 25 words.
 - Same tone as your persona — funny, direct, not corporate.
 - NEVER be generic. Name a specific visible element.
+- In verdict and roasts, call each player by the name given below — never "Photo A" or "Photo B".
 
 Return ONLY valid JSON, no markdown fences:
 {
@@ -498,12 +503,15 @@ export async function judgeBattle(
   base64B: string,
   metric: BattleMetric,
   persona: PersonaId,
-  mode: MatchMode = 'battle'
+  mode: MatchMode = 'battle',
+  names?: { a?: string; b?: string }
 ): Promise<BattleVerdict> {
   const personaDef = getPersona(persona);
+  const nameA = names?.a || 'the challenger';
+  const nameB = names?.b || 'their friend';
   const systemInstruction = mode === 'compare'
     ? `${personaDef.systemPreamble}\n\n${COMPARE_SYSTEM_PROMPT}\n\nWhat matters most to them: ${METRIC_DESCRIPTIONS[metric]}`
-    : `${personaDef.systemPreamble}\n\n${BATTLE_SYSTEM_PROMPT}\n\nToday's battle metric: ${METRIC_DESCRIPTIONS[metric]}`;
+    : `${personaDef.systemPreamble}\n\n${BATTLE_SYSTEM_PROMPT}\n\nPlayers: Photo A is ${JSON.stringify(nameA)}'s, Photo B is ${JSON.stringify(nameB)}'s.\n\nToday's battle metric: ${METRIC_DESCRIPTIONS[metric]}`;
 
   const parts: Part[] = [
     { inlineData: { mimeType: 'image/jpeg', data: base64A } },
@@ -543,5 +551,146 @@ export async function judgeBattle(
     fixA: str(parsed.fixA),
     fixB: str(parsed.fixB),
     microScores: Object.fromEntries(SKILLS.map(k => [k, safeScores(k)])) as BattleVerdict['microScores'],
+  };
+}
+
+
+// ── The roast, in three calls ─────────────────────────────────────────────
+// fast: the roast line + 1-2 optional questions (~2 s) · deep: score, fixes, skills (~7-10 s)
+// adjust: text only, folds the user's answers into the deep score (~1 s). Only fast writes a roast line.
+
+export interface RoastFast {
+  roastLine: string;
+  questions: TriageQuestion[];
+}
+
+// How to physically move for the top fix: drawn as a small animated diagram on the card
+export type MoveAction = 'step' | 'crouch' | 'rise' | 'closer' | 'back' | 'tilt' | 'rotate' | 'wait' | 'edit';
+export interface RoastMove {
+  action: MoveAction;
+  dir: 'left' | 'right' | 'up' | 'down' | 'cw' | 'ccw' | 'none';
+  // Where in the frame the fix is about, 0-1 from the top-left
+  target: [number, number];
+}
+
+// A better framing of the same shot: a crop box (0-1, x y w h) and the technique behind it
+export const FRAMING_TECHNIQUES = ['fill the frame', 'rule of thirds', 'leading lines', 'frame within a frame', 'negative space', 'symmetry', 'cut the clutter', 'level horizon'] as const;
+export interface RoastFrame {
+  crop: [number, number, number, number];
+  technique: (typeof FRAMING_TECHNIQUES)[number];
+  why: string;
+}
+
+export interface RoastDeep {
+  score: number;
+  fixes: Array<{ observation: string; fix: string }>;
+  skills: SkillScores;
+  move?: RoastMove;
+  frame?: RoastFrame;
+}
+
+function parseFrame(v: unknown): RoastFrame | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const f = v as { crop?: unknown; technique?: unknown; why?: unknown };
+  const technique = FRAMING_TECHNIQUES.find(t => t === String(f.technique ?? '').toLowerCase());
+  const c = Array.isArray(f.crop) ? f.crop.map(Number) : [];
+  if (!technique || c.length !== 4 || c.some(n => !Number.isFinite(n))) return undefined;
+  const x = Math.min(0.9, Math.max(0, c[0])), y = Math.min(0.9, Math.max(0, c[1]));
+  const w = Math.min(1 - x, Math.max(0.3, c[2])), h = Math.min(1 - y, Math.max(0.3, c[3]));
+  return { crop: [x, y, w, h], technique, why: typeof f.why === 'string' ? f.why.slice(0, 90) : '' };
+}
+
+const MOVE_ACTIONS: MoveAction[] = ['step', 'crouch', 'rise', 'closer', 'back', 'tilt', 'rotate', 'wait', 'edit'];
+const MOVE_DIRS: RoastMove['dir'][] = ['left', 'right', 'up', 'down', 'cw', 'ccw', 'none'];
+
+function parseMove(v: unknown): RoastMove | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const m = v as { action?: unknown; dir?: unknown; target?: unknown };
+  const action = MOVE_ACTIONS.find(a => a === m.action);
+  if (!action) return undefined;
+  const dir = MOVE_DIRS.find(d => d === m.dir) ?? 'none';
+  const t = Array.isArray(m.target) ? m.target.map(Number) : [];
+  const c = (n: number) => (Number.isFinite(n) ? Math.min(0.95, Math.max(0.05, n)) : 0.5);
+  return { action, dir, target: [c(t[0]), c(t[1])] };
+}
+
+export interface RoastAdjust {
+  score: number;
+  reason: string;
+}
+
+const ROAST_FAST_PROMPT = `You see one photo. Return ONLY JSON:
+{
+  "roastLine": <ONE sentence, under 25 words: funny and kind, names a specific thing visible in THIS photo>,
+  "questions": [
+    {"text": <a short question about what they were going for, about a specific thing in the photo>, "options": [<2-3 short tap answers, under 5 words each>]}
+  ]
+}
+Ask 1 or 2 questions, only where the answer would change the verdict (was the blur, crop, darkness or subject intentional?). Plain text, no markdown.`;
+
+const ROAST_DEEP_PROMPT = `Critique one photo. Return ONLY JSON, plain text, no markdown:
+{
+  "score": <integer 1-10, absolute quality>,
+  "fixes": [
+    {"observation": <ONE sentence starting "The" or "Your", naming a SPECIFIC visible element>, "fix": <ONE sentence, a physical action about that element>},
+    {"observation": ..., "fix": ...},
+    {"observation": ..., "fix": ...}
+  ],
+  "skills": {"composition": <1-10>, "exposure": <1-10>, "color": <1-10>, "sharpness": <1-10>, "creativity": <1-10>},
+  "move": {"action": <"step"|"crouch"|"rise"|"closer"|"back"|"tilt"|"rotate"|"wait"|"edit">, "dir": <"left"|"right"|"up"|"down"|"cw"|"ccw"|"none">, "target": [<x 0-1>, <y 0-1>]},
+  "frame": {"crop": [<x 0-1>, <y 0-1>, <width 0-1>, <height 0-1>], "technique": <"fill the frame"|"rule of thirds"|"leading lines"|"frame within a frame"|"negative space"|"symmetry"|"cut the clutter"|"level horizon">, "why": <under 12 words: what the better framing does>}
+}
+Most important fix first. Never generic ("improve composition", "better light").
+"move" is how the photographer physically moves for the FIRST fix (step = sideways, crouch/rise = height, closer/back = distance, tilt = aim the lens up/down, rotate = level the frame, wait = for a moment, edit = fix it afterwards). "target" is where in the frame the element named in the first fix sits.
+"frame" is the best crop of THIS photo (what is taking too much space, what to cut, where the subject should sit). Crop box from the top-left, at least 0.4 wide and tall.`;
+
+const ROAST_ADJUST_PROMPT = `A photo was scored before the photographer told us what they were going for. Re-score it with their answers.
+If a "flaw" was intentional and works, the score can rise by 1. If it was intentional but still doesn't work, keep it. If they say it was an accident, keep or drop by 1.
+Never move more than 1 point. Return ONLY JSON:
+{"score": <integer 1-10>, "reason": <under 8 words, e.g. "You meant the blur, and it works.">}`;
+
+const clampScore = (v: unknown, d = 5) => Math.min(10, Math.max(1, Math.round(Number(v) || d)));
+
+export async function roastFast(base64: string, persona?: PersonaId): Promise<RoastFast> {
+  const system = `${getPersona(persona).systemPreamble}\n\n${ROAST_FAST_PROMPT}`;
+  const text = await generate('roast-fast', ROAST_FAST_MODEL, system, 'low',
+    [{ inlineData: { mimeType: 'image/jpeg', data: base64 } }, { text: 'Return the JSON.' }], 1);
+  const p = safeParse(text);
+  const questions = Array.isArray(p?.questions) ? (p!.questions as unknown[]) : [];
+  return {
+    roastLine: typeof p?.roastLine === 'string' ? p.roastLine : '',
+    questions: questions
+      .map(q => q as { text?: unknown; options?: unknown })
+      .filter(q => typeof q.text === 'string' && Array.isArray(q.options))
+      .map(q => ({ text: String(q.text), options: (q.options as unknown[]).map(String).filter(Boolean).slice(0, 3) }))
+      .filter(q => q.options.length >= 2)
+      .slice(0, 2),
+  };
+}
+
+export async function roastDeep(base64: string, persona?: PersonaId): Promise<RoastDeep> {
+  const system = `${getPersona(persona).systemPreamble}\n\n${ROAST_DEEP_PROMPT}`;
+  const text = await generate('roast-deep', ROAST_DEEP_MODEL, system, 'low',
+    [{ inlineData: { mimeType: 'image/jpeg', data: base64 } }, { text: 'Return the JSON.' }]);
+  const p = safeParse(text);
+  if (!p) throw new Error('roast-deep: unparseable response');
+  const sk = (p.skills ?? {}) as Record<string, unknown>;
+  return {
+    score: clampScore(p.score),
+    fixes: normalizeImprovements(Array.isArray(p.fixes) ? p.fixes : []).slice(0, 3),
+    skills: Object.fromEntries(SKILLS.map(k => [k, clampScore(sk[k])])) as SkillScores,
+    move: parseMove(p.move),
+    frame: parseFrame(p.frame),
+  };
+}
+
+export async function roastAdjust(deep: RoastDeep, answers: Array<{ question: string; answer: string }>, roastLine: string): Promise<RoastAdjust> {
+  const body = JSON.stringify({ score: deep.score, roastLine, topFix: deep.fixes[0], answers });
+  const text = await generate('roast-adjust', ROAST_FAST_MODEL, ROAST_ADJUST_PROMPT, 'low', body, 1);
+  const p = safeParse(text);
+  const score = clampScore(p?.score, deep.score);
+  return {
+    score: Math.abs(score - deep.score) > 1 ? deep.score + Math.sign(score - deep.score) : score,
+    reason: typeof p?.reason === 'string' ? p.reason : '',
   };
 }

@@ -1,0 +1,727 @@
+{
+ "version": 2,
+ "name": "Unsuck",
+ "about": "Let’s see who sucks more: battle a friend’s photo, compare two of yours, or get roasted, judged in seconds.",
+ "previewUrl": "http://localhost:3000/",
+ "hooks": {
+  "health": "http://localhost:3000/"
+ },
+ "fileRoots": [],
+ "flows": [
+  {
+   "id": "first_time",
+   "title": "Battle (main loop)",
+   "purpose": "Photo first, mode second: add a shot, challenge a friend, share the verdict.",
+   "drivesApp": false,
+   "nodes": [
+    {
+     "id": "b_start",
+     "type": "start",
+     "title": "Opens unsuck",
+     "desc": ""
+    },
+    {
+     "id": "b_home",
+     "type": "screen",
+     "title": "Home",
+     "desc": "One \"Add your shot\" circle, plus Your battles",
+     "shows": "Headline \"Let’s see who sucks more\", results in and ones still waiting"
+    },
+    {
+     "id": "b_pick",
+     "type": "screen",
+     "title": "Shot added: now what?",
+     "desc": "Sheet over the photo",
+     "shows": "Judged on ▾ and As [name] chips; Challenge a friend, Compare, Just roast it"
+    },
+    {
+     "id": "b_mode",
+     "type": "decision",
+     "title": "Which mode?",
+     "desc": ""
+    },
+    {
+     "id": "b_create",
+     "type": "system",
+     "title": "Create battle",
+     "desc": "POST /api/battle create: photo + name + metric stored in Redis for 30 days"
+    },
+    {
+     "id": "b_send",
+     "type": "screen",
+     "title": "Now send it",
+     "desc": "Your shot vs ?; one Send button (share sheet)",
+     "shows": "\"While you wait: get this shot roasted\"; stays on Home until they play"
+    },
+    {
+     "id": "b_wait",
+     "type": "decision",
+     "title": "Friend played?",
+     "desc": ""
+    },
+    {
+     "id": "b_verdict",
+     "type": "screen",
+     "title": "Battle verdict",
+     "desc": "Winner, one-line reason, stats chip",
+     "shows": "Breakdown behind a tap; Share result (main), Rematch"
+    },
+    {
+     "id": "b_share",
+     "type": "end",
+     "title": "Shares the result",
+     "desc": ""
+    }
+   ],
+   "edges": [
+    {
+     "id": "b_start->b_home",
+     "from": "b_start",
+     "to": "b_home"
+    },
+    {
+     "id": "b_home->b_pick",
+     "from": "b_home",
+     "to": "b_pick"
+    },
+    {
+     "id": "b_pick->b_mode",
+     "from": "b_pick",
+     "to": "b_mode"
+    },
+    {
+     "id": "b_mode->b_create",
+     "from": "b_mode",
+     "to": "b_create",
+     "label": "challenge"
+    },
+    {
+     "id": "b_create->b_send",
+     "from": "b_create",
+     "to": "b_send"
+    },
+    {
+     "id": "b_send->b_wait",
+     "from": "b_send",
+     "to": "b_wait"
+    },
+    {
+     "id": "b_wait->b_verdict",
+     "from": "b_wait",
+     "to": "b_verdict",
+     "label": "yes"
+    },
+    {
+     "id": "b_wait->b_home",
+     "from": "b_wait",
+     "to": "b_home",
+     "label": "not yet"
+    },
+    {
+     "id": "b_verdict->b_share",
+     "from": "b_verdict",
+     "to": "b_share"
+    }
+   ]
+  },
+  {
+   "id": "friend",
+   "title": "Friend opens the link",
+   "purpose": "The growth loop: the friend plays and becomes a player.",
+   "drivesApp": false,
+   "nodes": [
+    {
+     "id": "f_start",
+     "type": "start",
+     "title": "Taps the shared link",
+     "desc": ""
+    },
+    {
+     "id": "f_view",
+     "type": "screen",
+     "title": "Friend view",
+     "desc": "\"Ashrut thinks this beats yours.\"",
+     "shows": "Challenger’s photo, name field, Add your shot"
+    },
+    {
+     "id": "f_ok",
+     "type": "decision",
+     "title": "Judge answered?",
+     "desc": ""
+    },
+    {
+     "id": "f_verdict",
+     "type": "screen",
+     "title": "Battle verdict (as the friend)",
+     "desc": "You vs Ashrut; same verdict text for both players",
+     "shows": "Challenge them back"
+    },
+    {
+     "id": "f_end",
+     "type": "end",
+     "title": "Starts their own battle",
+     "desc": ""
+    }
+   ],
+   "edges": [
+    {
+     "id": "f_start->f_view",
+     "from": "f_start",
+     "to": "f_view"
+    },
+    {
+     "id": "f_ok->f_verdict",
+     "from": "f_ok",
+     "to": "f_verdict",
+     "label": "yes"
+    },
+    {
+     "id": "f_ok->f_view",
+     "from": "f_ok",
+     "to": "f_view",
+     "label": "error: retry, photo kept"
+    },
+    {
+     "id": "f_verdict->f_end",
+     "from": "f_verdict",
+     "to": "f_end"
+    },
+    {
+     "id": "f_view->f_ok",
+     "from": "f_view",
+     "to": "f_ok"
+    }
+   ]
+  },
+  {
+   "id": "compare",
+   "title": "Compare two shots",
+   "purpose": "Pick which of your own shots to post. Nothing stored.",
+   "drivesApp": false,
+   "nodes": [
+    {
+     "id": "c_start",
+     "type": "start",
+     "title": "From \"Now what?\"",
+     "desc": ""
+    },
+    {
+     "id": "c_add",
+     "type": "screen",
+     "title": "Add shot 2",
+     "desc": "Which one sucks less?",
+     "shows": "Shot 1 VS shot 2, Judged on chip"
+    },
+    {
+     "id": "c_judge",
+     "type": "system",
+     "title": "Judge",
+     "desc": "POST /api/battle compare: Flash, ~2.7 s"
+    },
+    {
+     "id": "c_verdict",
+     "type": "screen",
+     "title": "Compare verdict",
+     "desc": "Post this one + why + fix for the other",
+     "shows": "Battle a friend with the winner (main), Compare again"
+    },
+    {
+     "id": "c_end",
+     "type": "end",
+     "title": "Takes the winner into a battle",
+     "desc": ""
+    }
+   ],
+   "edges": [
+    {
+     "id": "c_start->c_add",
+     "from": "c_start",
+     "to": "c_add"
+    },
+    {
+     "id": "c_add->c_judge",
+     "from": "c_add",
+     "to": "c_judge"
+    },
+    {
+     "id": "c_judge->c_verdict",
+     "from": "c_judge",
+     "to": "c_verdict"
+    },
+    {
+     "id": "c_verdict->c_end",
+     "from": "c_verdict",
+     "to": "c_end"
+    }
+   ]
+  },
+  {
+   "id": "roast",
+   "title": "Roast one shot",
+   "purpose": "One card: score, one roast line, the top fix. Target: answer in ~5 s.",
+   "drivesApp": false,
+   "nodes": [
+    {
+     "id": "r_start",
+     "type": "start",
+     "title": "\"Just roast it\" or \"While you wait\"",
+     "desc": ""
+    },
+    {
+     "id": "r_wait",
+     "type": "screen",
+     "title": "Judge is looking",
+     "desc": "The wait the latency plans attack (today 8 s+ locally, 30–40 s in production)"
+    },
+    {
+     "id": "r_critique",
+     "type": "system",
+     "title": "Critique",
+     "desc": "POST /api/analyze: 3.1 Pro, thinking low, 1024 px"
+    },
+    {
+     "id": "r_card",
+     "type": "screen",
+     "title": "Roast card",
+     "desc": "Whole-number score, roast line, top fix",
+     "shows": "Judge: Friend/Editor chip (re-roasts once, cached); more fixes behind a tap"
+    },
+    {
+     "id": "r_end",
+     "type": "end",
+     "title": "Challenges a friend with it",
+     "desc": ""
+    }
+   ],
+   "edges": [
+    {
+     "id": "r_start->r_wait",
+     "from": "r_start",
+     "to": "r_wait"
+    },
+    {
+     "id": "r_wait->r_critique",
+     "from": "r_wait",
+     "to": "r_critique"
+    },
+    {
+     "id": "r_critique->r_card",
+     "from": "r_critique",
+     "to": "r_card"
+    },
+    {
+     "id": "r_card->r_end",
+     "from": "r_card",
+     "to": "r_end"
+    }
+   ]
+  },
+  {
+   "id": "you",
+   "title": "You",
+   "purpose": "All stats in one place.",
+   "drivesApp": false,
+   "nodes": [
+    {
+     "id": "y_start",
+     "type": "start",
+     "title": "Taps You",
+     "desc": ""
+    },
+    {
+     "id": "y_page",
+     "type": "screen",
+     "title": "You",
+     "desc": "Pentagon now vs when you started; homework 01–03",
+     "shows": "Play a round"
+    },
+    {
+     "id": "y_end",
+     "type": "end",
+     "title": "Back to Home",
+     "desc": ""
+    }
+   ],
+   "edges": [
+    {
+     "id": "y_start->y_page",
+     "from": "y_start",
+     "to": "y_page"
+    },
+    {
+     "id": "y_page->y_end",
+     "from": "y_page",
+     "to": "y_end"
+    }
+   ]
+  }
+ ],
+ "bands": [
+  {
+   "id": "surface",
+   "title": "What the user sees",
+   "hint": "screens",
+   "userFacing": true
+  },
+  {
+   "id": "live",
+   "title": "The live path",
+   "hint": "what the user waits on: battles ~3 s, roast target ~5 s",
+   "live": true
+  },
+  {
+   "id": "background",
+   "title": "Background",
+   "hint": "runs after the user already has an answer"
+  },
+  {
+   "id": "memory",
+   "title": "Memory",
+   "hint": "what is stored, and where"
+  },
+  {
+   "id": "outside",
+   "title": "Outside world",
+   "hint": "services it plugs into"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "app",
+   "band": "surface",
+   "title": "The app",
+   "desc": "Journey screens: open the Journey view",
+   "opensJourney": true,
+   "status": "built"
+  },
+  {
+   "id": "s_battle",
+   "band": "surface",
+   "title": "Battle",
+   "desc": "Home → Now what? → Now send it → Verdict",
+   "status": "built",
+   "phase": "v1"
+  },
+  {
+   "id": "s_friend",
+   "band": "surface",
+   "title": "Friend view",
+   "desc": "Names the challenger; friend adds their shot",
+   "status": "built",
+   "phase": "v1"
+  },
+  {
+   "id": "s_compare",
+   "band": "surface",
+   "title": "Compare",
+   "desc": "Two of your shots, one pick",
+   "status": "built",
+   "phase": "v1"
+  },
+  {
+   "id": "s_roast",
+   "band": "surface",
+   "title": "Roast card",
+   "desc": "One card, whole-number score",
+   "status": "not built",
+   "phase": "v1"
+  },
+  {
+   "id": "s_you",
+   "band": "surface",
+   "title": "You",
+   "desc": "Pentagon + homework",
+   "status": "not built",
+   "phase": "v1"
+  },
+  {
+   "id": "judge",
+   "band": "live",
+   "title": "Judge agent",
+   "desc": "Battle and compare verdicts",
+   "kind": "agent",
+   "model": "gemini-2.5-flash, thinking off",
+   "role": "Picks a winner on the chosen metric, one reason, a roast and a fix per photo, and absolute scores on the five skills.",
+   "pipeline": [
+    {
+     "name": "Resize",
+     "kind": "code",
+     "does": "768 px JPEG in the browser"
+    },
+    {
+     "name": "Judge",
+     "kind": "model",
+     "does": "Both photos in one call, JSON out, players named"
+    },
+    {
+     "name": "Store",
+     "kind": "code",
+     "does": "Verdict saved on the battle in Redis"
+    }
+   ],
+   "settings": {
+    "metric": {
+     "label": "Default metric",
+     "type": "choice",
+     "options": [
+      "composition",
+      "vibe",
+      "creativity",
+      "roast",
+      "goofy"
+     ],
+     "value": "goofy"
+    }
+   }
+  },
+  {
+   "id": "critique",
+   "band": "live",
+   "title": "Critique agent",
+   "desc": "The roast",
+   "kind": "agent",
+   "model": "gemini-3.1-pro-preview, thinking low",
+   "role": "Reads one photo and writes the roast line, a score, fixes and skill scores.",
+   "pipeline": [
+    {
+     "name": "Resize + colours + EXIF",
+     "kind": "code",
+     "does": "1024 px in the browser"
+    },
+    {
+     "name": "Critique",
+     "kind": "model",
+     "does": "Long JSON: description, composition, exposure, colour, 3 fixes, roast, score. ~8 s locally"
+    },
+    {
+     "name": "Show",
+     "kind": "code",
+     "does": "Card opens when photo 1 is done"
+    }
+   ],
+   "settings": {
+    "persona": {
+     "label": "Judge voice",
+     "type": "choice",
+     "options": [
+      "friend",
+      "editor"
+     ],
+     "value": "friend"
+    }
+   }
+  },
+  {
+   "id": "api",
+   "band": "live",
+   "title": "Next.js API on Vercel",
+   "desc": "/api/battle, /api/analyze, /api/patterns, /api/triage",
+   "status": "built",
+   "x": 490,
+   "y": 48
+  },
+  {
+   "id": "patterns",
+   "band": "background",
+   "title": "Summary agent",
+   "desc": "Multi-photo summary for the old roast flow",
+   "kind": "agent",
+   "model": "gemini-2.5-flash",
+   "status": "built"
+  },
+  {
+   "id": "triage",
+   "band": "background",
+   "title": "Clarifying questions",
+   "desc": "Off the default path in the redesign",
+   "kind": "agent",
+   "model": "gemini-2.5-flash",
+   "status": "built",
+   "x": 239,
+   "y": 59
+  },
+  {
+   "id": "analytics",
+   "band": "background",
+   "title": "Admin stats",
+   "desc": "Counters per photo and error; failures swallowed",
+   "status": "built"
+  },
+  {
+   "id": "d_battles",
+   "band": "memory",
+   "title": "Battles (Redis)",
+   "desc": "Photos + verdict, 30-day TTL"
+  },
+  {
+   "id": "d_profile",
+   "band": "memory",
+   "title": "Stats profile (device)",
+   "desc": "unsuck_sessions: blended scores, homework, last 50 rounds"
+  },
+  {
+   "id": "d_me",
+   "band": "memory",
+   "title": "You (device)",
+   "desc": "unsuck_name, unsuck_battles (your role in each battle)"
+  },
+  {
+   "id": "c_gemini",
+   "band": "outside",
+   "title": "Gemini API",
+   "desc": "AI Studio prepay: credits depleted, every model returns 402",
+   "status": "needs you"
+  },
+  {
+   "id": "c_vercel",
+   "band": "outside",
+   "title": "Vercel",
+   "desc": "Prod still has CRITIQUE_MODEL=gemini-2.5-flash override",
+   "status": "needs you"
+  },
+  {
+   "id": "c_redis",
+   "band": "outside",
+   "title": "Production Redis",
+   "desc": "Deleted; battles break in production until a new one exists",
+   "status": "needs you"
+  },
+  {
+   "id": "c_dns",
+   "band": "outside",
+   "title": "unsuck.ashrutsinha.com",
+   "desc": "CNAME at Namecheap never resolved",
+   "status": "needs you"
+  }
+ ],
+ "edges": [
+  {
+   "from": "app",
+   "to": "api",
+   "label": "photo",
+   "live": true,
+   "id": "app->api"
+  },
+  {
+   "from": "api",
+   "to": "judge",
+   "label": "2 photos",
+   "live": true,
+   "id": "api->judge"
+  },
+  {
+   "from": "api",
+   "to": "critique",
+   "label": "1 photo",
+   "live": true,
+   "id": "api->critique"
+  },
+  {
+   "from": "judge",
+   "to": "c_gemini",
+   "live": true,
+   "id": "judge->c_gemini"
+  },
+  {
+   "from": "critique",
+   "to": "c_gemini",
+   "live": true,
+   "id": "critique->c_gemini"
+  },
+  {
+   "from": "api",
+   "to": "d_battles",
+   "label": "battle",
+   "id": "api->d_battles"
+  },
+  {
+   "from": "app",
+   "to": "d_profile",
+   "label": "every round",
+   "id": "app->d_profile"
+  },
+  {
+   "from": "app",
+   "to": "d_me",
+   "id": "app->d_me"
+  },
+  {
+   "from": "api",
+   "to": "analytics",
+   "id": "api->analytics"
+  },
+  {
+   "from": "d_battles",
+   "to": "c_redis",
+   "id": "d_battles->c_redis"
+  },
+  {
+   "from": "api",
+   "to": "c_vercel",
+   "id": "api->c_vercel"
+  }
+ ],
+ "proposals": [],
+ "features": [
+  {
+   "title": "Photo-first home",
+   "phase": "v1",
+   "status": "built",
+   "node": "s_battle"
+  },
+  {
+   "title": "Battle with names (You vs Riya)",
+   "phase": "v1",
+   "status": "built",
+   "node": "judge"
+  },
+  {
+   "title": "Your battles on Home",
+   "phase": "v1",
+   "status": "built",
+   "node": "s_battle"
+  },
+  {
+   "title": "Share result",
+   "phase": "v1",
+   "status": "built",
+   "node": "s_battle"
+  },
+  {
+   "title": "Compare → battle with the winner",
+   "phase": "v1",
+   "status": "built",
+   "node": "s_compare"
+  },
+  {
+   "title": "Roast card (one result)",
+   "phase": "v1",
+   "status": "not built",
+   "node": "s_roast"
+  },
+  {
+   "title": "Roast in ~5 s",
+   "phase": "v1",
+   "status": "not built",
+   "node": "critique"
+  },
+  {
+   "title": "You page",
+   "phase": "v1",
+   "status": "not built",
+   "node": "s_you"
+  },
+  {
+   "title": "Retention tracker (anonymous D1/D7/D30)",
+   "phase": "v2",
+   "status": "not built",
+   "node": "analytics"
+  },
+  {
+   "title": "Streaming verdicts",
+   "phase": "later",
+   "status": "not built",
+   "node": "judge"
+  }
+ ]
+}

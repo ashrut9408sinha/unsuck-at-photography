@@ -19,7 +19,7 @@ export default function ProcessingPage() {
 
   useEffect(() => {
     if (images.length === 0 && overallStatus === 'idle') {
-      router.replace('/roast');
+      router.replace('/roast/classic');
     }
   }, [images.length, overallStatus, router]);
 
@@ -56,7 +56,7 @@ export default function ProcessingPage() {
           <p className="font-body font-black text-3xl text-blast uppercase">Something went wrong</p>
           <p className="font-body text-panel/50 text-sm leading-relaxed">{error}</p>
           <button
-            onClick={() => router.replace('/roast')}
+            onClick={() => router.replace('/roast/classic')}
             className="mt-4 font-body font-black text-lg bg-blast text-ink rounded-full px-8 py-3.5 touch-manipulation active:opacity-80"
           >
             Try again →

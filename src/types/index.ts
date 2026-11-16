@@ -118,6 +118,9 @@ export interface BattleState {
   photoAUrl: string;
   photoABase64: string;
   photoASessionId: string;
+  // Shown to the other player and in the verdict — trimmed and capped server-side
+  ownerName?: string;
+  opponentName?: string;
   photoBUrl?: string;
   photoBBase64?: string;
   photoBSessionId?: string;

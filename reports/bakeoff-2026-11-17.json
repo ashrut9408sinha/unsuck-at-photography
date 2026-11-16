@@ -1,0 +1,426 @@
+[
+ {
+  "model": "gemini-3.8-flash",
+  "version": "gemini-3.8-flash",
+  "ms": 3889,
+  "in": 1229,
+  "out": 98,
+  "thinking": 0,
+  "inr": 0.113,
+  "result": {
+   "roastLine": "You've got a dramatic boat canopy leading the eye straight to a guy aiming his own camera right back at you.",
+   "questions": [
+    {
+     "text": "Who was supposed to be the star here: the photographer at the bow or the boat crowd vibe?",
+     "options": [
+      "The guy shooting back",
+      "The group trip vibe",
+      "The canopy symmetry"
+     ]
+    }
+   ]
+  },
+  "role": "fast",
+  "photo": "1814417bb5.jpg"
+ },
+ {
+  "model": "gemini-3.5-flash-lite",
+  "version": "gemini-3.5-flash-lite",
+  "ms": 2165,
+  "in": 1229,
+  "out": 95,
+  "thinking": 0,
+  "inr": 0.053,
+  "result": {
+   "roastLine": "Nothing says dramatic adventure quite like a boat full of life jackets staring intently at the back of each other's heads.",
+   "questions": [
+    {
+     "text": "Were you trying to capture the eerie vibe of the boat tour or just trapped in the middle seat?",
+     "options": [
+      "Eerie vibe",
+      "Trapped",
+      "Accidental masterpiece"
+     ]
+    }
+   ]
+  },
+  "role": "fast",
+  "photo": "1814417bb5.jpg"
+ },
+ {
+  "model": "gemini-3.1-flash-lite",
+  "version": "gemini-3.1-flash-lite",
+  "ms": 2572,
+  "in": 1229,
+  "out": 118,
+  "thinking": 122,
+  "inr": 0.059,
+  "result": {
+   "roastLine": "It's like an inception movie where everyone is just waiting for the boat captain to drop the sickest mixtape of the summer.",
+   "questions": [
+    {
+     "text": "Were you aiming to capture the group's back-of-head aesthetic, or just waiting for the guy in the vest to move?",
+     "options": [
+      "Wanted the heads",
+      "Waiting for him to move",
+      "Accidental capture"
+     ]
+    }
+   ]
+  },
+  "role": "fast",
+  "photo": "1814417bb5.jpg"
+ },
+ {
+  "model": "gemini-3.1-pro-preview",
+  "version": "gemini-3.1-pro-preview",
+  "ms": 5565,
+  "in": 1284,
+  "out": 239,
+  "thinking": 0,
+  "inr": 0.478,
+  "result": {
+   "score": 6,
+   "fixes": [
+    {
+     "observation": "The horizon line in the background is tilted downwards to the left.",
+     "fix": "Rotate the image clockwise in post-processing until the water line is perfectly level."
+    },
+    {
+     "observation": "The large canopy at the top takes up nearly a third of the frame without adding much interest.",
+     "fix": "Point the camera slightly lower to include more of the boat's interior and passengers, or crop down from the top edge."
+    },
+    {
+     "observation": "The person standing in the center background is slightly underexposed against the bright sky.",
+     "fix": "Use the dodge tool or a radial filter to locally lift the shadows on that person just enough to reveal their face and camera."
+    }
+   ],
+   "skills": {
+    "composition": 5,
+    "exposure": 7,
+    "color": 8,
+    "sharpness": 7,
+    "creativity": 6
+   }
+  },
+  "role": "deep",
+  "photo": "1814417bb5.jpg"
+ },
+ {
+  "model": "gemini-4-hydrogen",
+  "version": "gemini-4-hydrogen",
+  "ms": 7865,
+  "in": 1388,
+  "out": 278,
+  "thinking": 456,
+  "inr": 0.668,
+  "result": {
+   "score": 6,
+   "fixes": [
+    {
+     "observation": "The photographer standing at the front of the boat is so backlit against that bright sky that their face is basically a mystery silhouette.",
+     "fix": "Tap on their chest on your screen to expose for them, or pop a little fill flash so we can actually see who's taking the picture."
+    },
+    {
+     "observation": "The boat's fabric canopy is hogging almost the entire top third of the frame like it's the main character.",
+     "fix": "Tilt your camera down just a touch to trade some of that ceiling for more of the boat's aisle and the people."
+    },
+    {
+     "observation": "Your foreground passengers in the bottom corners are packed in so tight they're practically spilling out of the frame.",
+     "fix": "Scoot back a few inches into the center aisle so the folks in the front row have a little breathing room."
+    }
+   ],
+   "skills": {
+    "composition": 6,
+    "exposure": 5,
+    "color": 6,
+    "sharpness": 7,
+    "creativity": 7
+   }
+  },
+  "role": "deep",
+  "photo": "1814417bb5.jpg"
+ },
+ {
+  "model": "gemini-4-argon",
+  "version": "gemini-4-argon",
+  "ms": 10561,
+  "in": 1388,
+  "out": 281,
+  "thinking": 0,
+  "inr": 0.492,
+  "result": {
+   "score": 5,
+   "fixes": [
+    {
+     "observation": "The standing photographer at the bow has his head awkwardly merging with the dark horizontal canopy bar right behind him.",
+     "fix": "Crouch down six inches before clicking so his head drops into the clean, bright gap below the boat's roof."
+    },
+    {
+     "observation": "The passengers in the foreground are just a collection of the backs of heads and life jackets, even though the guy up front is clearly taking their picture.",
+     "fix": "Wait until someone turns around to laugh or call out a name so you catch a profile or a smile instead of just hair."
+    },
+    {
+     "observation": "The sky on the right side is completely blown out into a blank white void, losing all the nice cloud texture you have on the left.",
+     "fix": "Tap the brightest part of the sky on your screen and slide the exposure compensation down a notch to keep the highlights from clipping."
+    }
+   ],
+   "skills": {
+    "composition": 6,
+    "exposure": 5,
+    "color": 6,
+    "sharpness": 6,
+    "creativity": 5
+   }
+  },
+  "role": "deep",
+  "photo": "1814417bb5.jpg"
+ },
+ {
+  "model": "gemini-3.8-flash",
+  "version": "gemini-3.8-flash",
+  "ms": 13356,
+  "in": 1284,
+  "out": 239,
+  "thinking": 872,
+  "inr": 0.451,
+  "result": {
+   "score": 6,
+   "fixes": [
+    {
+     "observation": "The standing guide in the center is trapped in deep shadow against that blazing bright sky.",
+     "fix": "Brush up the exposure and shadows on his body so he pops as the obvious focal point instead of a dark silhouette."
+    },
+    {
+     "observation": "The passenger's head on the bottom left eats up a massive chunk of your frame.",
+     "fix": "Raise your arms slightly higher and lean forward past that front seat row to clear the clutter from your foreground."
+    },
+    {
+     "observation": "The fabric canopy ceiling has aggressive HDR halos buzzing around the metal support ribs.",
+     "fix": "Pull back on your clarity and structure sliders so the roof acts as a subtle frame rather than a crunchy distraction."
+    }
+   ],
+   "skills": {
+    "composition": 6,
+    "exposure": 5,
+    "color": 6,
+    "sharpness": 7,
+    "creativity": 7
+   }
+  },
+  "role": "deep",
+  "photo": "1814417bb5.jpg"
+ },
+ {
+  "model": "gemini-3.8-flash",
+  "version": "gemini-3.8-flash",
+  "ms": 3670,
+  "in": 1229,
+  "out": 106,
+  "thinking": 0,
+  "inr": 0.116,
+  "result": {
+   "roastLine": "You caught a gorgeous scenic drive, but your friend's shoulder is busy hogging half the frame.",
+   "questions": [
+    {
+     "text": "What was the main story you wanted to tell here?",
+     "options": [
+      "The road trip vibe with my buddy",
+      "The hill and temple out the window",
+      "The neat reflection in the side mirror"
+     ]
+    }
+   ]
+  },
+  "role": "fast",
+  "photo": "0e0281fe14.jpg"
+ },
+ {
+  "model": "gemini-3.5-flash-lite",
+  "version": "gemini-3.5-flash-lite",
+  "ms": 1971,
+  "in": 1229,
+  "out": 104,
+  "thinking": 0,
+  "inr": 0.055,
+  "result": {
+   "roastLine": "Bro's neck got VIP tickets to this road trip while the Kia steering wheel just wants to drive.",
+   "questions": [
+    {
+     "text": "Were you trying to capture the landscape in the side mirror or your friend's impressive beard angle?",
+     "options": [
+      "The mirror view",
+      "Just a candid passenger shot",
+      "Total accident"
+     ]
+    }
+   ]
+  },
+  "role": "fast",
+  "photo": "0e0281fe14.jpg"
+ },
+ {
+  "model": "gemini-3.1-flash-lite",
+  "version": "gemini-3.1-flash-lite",
+  "ms": 2440,
+  "in": 1229,
+  "out": 103,
+  "thinking": 113,
+  "inr": 0.056,
+  "result": {
+   "roastLine": "You managed to make a scenic road trip photo look like a very artistic brochure for the Kia steering wheel.",
+   "questions": [
+    {
+     "text": "Was the focus meant to be on that side mirror or your own shoulder?",
+     "options": [
+      "The mirror (the view!)",
+      "My shoulder (the mood)",
+      "Accidental focus"
+     ]
+    }
+   ]
+  },
+  "role": "fast",
+  "photo": "0e0281fe14.jpg"
+ },
+ {
+  "model": "gemini-3.1-pro-preview",
+  "version": "gemini-3.1-pro-preview",
+  "ms": 5568,
+  "in": 1284,
+  "out": 248,
+  "thinking": 0,
+  "inr": 0.488,
+  "result": {
+   "score": 6,
+   "fixes": [
+    {
+     "observation": "Your focus is grabbing the side mirror and the background landscape, leaving the driver's head in a blurry foreground.",
+     "fix": "Tap to focus on the driver's profile to make them the clear subject, letting the background fall into a soft, storytelling blur."
+    },
+    {
+     "observation": "The sky is completely blown out and white above the mountain.",
+     "fix": "Lower your exposure slightly so the sky retains some blue, then lift the shadows later if the interior gets too dark."
+    },
+    {
+     "observation": "The Kia steering wheel logo is pulling my eye away from the scenery out the window.",
+     "fix": "Pan slightly to the right to include less of the steering wheel and more of the landscape and side mirror."
+    }
+   ],
+   "skills": {
+    "composition": 6,
+    "exposure": 5,
+    "color": 6,
+    "sharpness": 7,
+    "creativity": 7
+   }
+  },
+  "role": "deep",
+  "photo": "0e0281fe14.jpg"
+ },
+ {
+  "model": "gemini-4-hydrogen",
+  "version": "gemini-4-hydrogen",
+  "ms": 8556,
+  "in": 1388,
+  "out": 261,
+  "thinking": 832,
+  "inr": 0.905,
+  "result": {
+   "score": 5,
+   "fixes": [
+    {
+     "observation": "Your friend's dark blue shoulder is hogging almost half the frame like it's paying rent.",
+     "fix": "Lean a few inches to your left or ask them to scoot forward so the landscape gets the spotlight."
+    },
+    {
+     "observation": "The sky above the hill is completely washed out to pure white, making the temple look like it's floating in a fog.",
+     "fix": "Tap on the bright sky on your phone screen to lock exposure there before you press the shutter."
+    },
+    {
+     "observation": "The Kia logo on the steering wheel is crystal clear on the left, stealing attention from the actual road trip.",
+     "fix": "Point your camera slightly higher and to the right to crop out the wheel and frame just the mirror and the green fields."
+    }
+   ],
+   "skills": {
+    "composition": 4,
+    "exposure": 5,
+    "color": 6,
+    "sharpness": 6,
+    "creativity": 6
+   }
+  },
+  "role": "deep",
+  "photo": "0e0281fe14.jpg"
+ },
+ {
+  "model": "gemini-4-argon",
+  "version": "gemini-4-argon",
+  "ms": 7255,
+  "in": 1388,
+  "out": 278,
+  "thinking": 0,
+  "inr": 0.489,
+  "result": {
+   "score": 5,
+   "fixes": [
+    {
+     "observation": "Your driver's dark blue shirt and out-of-focus shoulder are currently swallowing the entire right half of the frame like a friendly neighborhood eclipse.",
+     "fix": "Shift your camera six inches to the left and forward so the shoulder acts as a subtle framing edge rather than the main event."
+    },
+    {
+     "observation": "The shiny silver Kia logo on the steering wheel is begging for a sponsorship deal in the bottom left corner.",
+     "fix": "Tilt the lens up just enough to crop out the center of the wheel while keeping the top rim to preserve the road-trip vibe."
+    },
+    {
+     "observation": "The distant hilltop temple and palm trees are looking super washed out and hazy through the car window glass.",
+     "fix": "Roll that window all the way down before clicking, or slide the Dehaze and Contrast sliders up in editing to cut through the glare."
+    }
+   ],
+   "skills": {
+    "composition": 5,
+    "exposure": 5,
+    "color": 5,
+    "sharpness": 6,
+    "creativity": 6
+   }
+  },
+  "role": "deep",
+  "photo": "0e0281fe14.jpg"
+ },
+ {
+  "model": "gemini-3.8-flash",
+  "version": "gemini-3.8-flash",
+  "ms": 4515,
+  "in": 1284,
+  "out": 243,
+  "thinking": 0,
+  "inr": 0.165,
+  "result": {
+   "score": 5,
+   "fixes": [
+    {
+     "observation": "The driver's dark blue shirt and head take up nearly half the frame without showing any face or clear expression.",
+     "fix": "Lean your camera further forward toward the center console to give the side mirror and lush green fields more breathing room."
+    },
+    {
+     "observation": "The distant mountain and temple are washed out under the harsh midday sun.",
+     "fix": "Dial down your exposure compensation by one full stop or add a circular polarizing filter to cut through the sky haze."
+    },
+    {
+     "observation": "Your Kia steering wheel is awkwardly cut in half along the left edge.",
+     "fix": "Frame the shot slightly wider to include the full wheel arch or crop it out entirely to focus solely on the mirror view."
+    }
+   ],
+   "skills": {
+    "composition": 5,
+    "exposure": 4,
+    "color": 6,
+    "sharpness": 6,
+    "creativity": 6
+   }
+  },
+  "role": "deep",
+  "photo": "0e0281fe14.jpg"
+ }
+]

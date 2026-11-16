@@ -1,263 +1,372 @@
 'use client';
 
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { useAnalysis } from '@/context/AnalysisContext';
-import DropZone from '@/components/upload/DropZone';
-import ThumbnailStrip from '@/components/upload/ThumbnailStrip';
-import IntentModal from '@/components/upload/IntentModal';
-import FTUEIntro from '@/components/intro/FTUEIntro';
-import { getSessions } from '@/lib/storage';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Logo, btnPrimary, btnSecondary, eyebrow, SKILL_LABELS, StatsDeltaChip } from '@/components/ui/kit';
 import { resizeImageToBase64 } from '@/lib/colorAnalysis';
-import { Intent, PersonaId, TriageQuestion } from '@/types';
-import { PERSONAS } from '@/lib/personas';
-import { cn } from '@/lib/utils';
-import Barcode from '@/components/upload/Barcode';
+import { recordRound, RoundResult } from '@/lib/storage';
+import { setPendingShot, takePendingShot } from '@/lib/me';
+import { PersonaId, SkillScores, TriageQuestion } from '@/types';
+import type { RoastFrame, RoastMove } from '@/lib/claude';
+import FramingDiagram from '@/components/roast/FramingDiagram';
+import MoveDiagram, { TargetRing } from '@/components/roast/MoveDiagram';
+import ScanOverlay from '@/components/roast/ScanOverlay';
 
-const FTUE_KEY = 'unsuck_ftue_seen';
-const FTUE_MAX_SHOWS = 5;
+// The roast as one sequence, so the wait never feels blank:
+//   looking → the roast line types onto the photo (fast model, ~2 s)
+//   → the photo lifts, the score calculates, 1–2 optional questions (deep model works meanwhile)
+//   → the final score lands (answers can move it ±1, with a reason) → the card.
 
-const subscribeSessions = () => () => {};
-const getSessionsSnapshot = () => getSessions().length > 0;
-const getSessionsServerSnapshot = () => false;
+interface Fast { roastLine: string; questions: TriageQuestion[] }
+interface Deep { score: number; fixes: Array<{ observation: string; fix: string }>; skills: SkillScores; move?: RoastMove; frame?: RoastFrame }
+interface Adjust { score: number; reason: string }
+type Phase = 'empty' | 'looking' | 'line' | 'lift' | 'card';
 
-export default function UploadPage() {
+const DEEP_TIMEOUT_MS = 25000;
+const WORD_MS = 70; // stagger between words of the roast line
+
+// Phase changes that move the photo run as a View Transition, so it glides instead of jumping
+function withTransition(fn: () => void, reduced: boolean) {
+  const d = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+  if (reduced || !d.startViewTransition) return fn();
+  d.startViewTransition(() => flushSync(fn));
+}
+
+function BlurWords({ text, step = WORD_MS }: { text: string; step?: number }) {
+  return <>{text.split(' ').map((w, i) => <span key={i} className="blur-word" style={{ animationDelay: `${i * step}ms` }}>{w}&nbsp;</span>)}</>;
+}
+
+// ?demo=1 replays canned answers (real outputs from the Nov 17 bake-off) with realistic delays — free to replay
+const DEMO = {
+  fast: { roastLine: 'Bro’s neck got VIP tickets to this road trip while the Kia steering wheel just wants to drive.', questions: [{ text: 'Were you trying to capture the landscape in the side mirror or your friend’s beard angle?', options: ['The mirror view', 'A candid passenger shot', 'Total accident'] }] },
+  editor: 'Shoulder takes half. Mirror holds the story. Crop to it.',
+  deep: { score: 5, move: { action: 'step', dir: 'left', target: [0.82, 0.62] } as RoastMove,
+    frame: { crop: [0.12, 0.08, 0.6, 0.62], technique: 'frame within a frame', why: 'Let the window and mirror hold the scene, not the shoulder.' } as RoastFrame, skills: { composition: 5, exposure: 5, color: 5, sharpness: 6, creativity: 6 }, fixes: [
+    { observation: 'Your driver’s dark blue shirt and out-of-focus shoulder are swallowing the entire right half of the frame.', fix: 'Shift your camera six inches to the left and forward so the shoulder becomes a framing edge, not the main event.' },
+    { observation: 'The shiny Kia logo on the steering wheel is begging for a sponsorship deal in the bottom left.', fix: 'Tilt the lens up just enough to crop out the centre of the wheel while keeping the top rim.' },
+    { observation: 'The hilltop temple and palm trees look washed out through the window glass.', fix: 'Roll the window down before you shoot, or nudge Dehaze and Contrast up when you edit.' },
+  ] },
+  adjust: (a: string) => (a.toLowerCase().includes('mirror') ? { score: 6, reason: 'You meant the mirror, and it works.' } : { score: 5, reason: 'Fair. The shoulder still wins the frame.' }),
+};
+const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+
+function useReducedMotion() {
+  const [r, setR] = useState(false);
+  useEffect(() => {
+    const m = window.matchMedia('(prefers-reduced-motion: reduce)');
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setR(m.matches);
+    const f = () => setR(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f);
+  }, []);
+  return r;
+}
+
+async function post<T>(body: object): Promise<T> {
+  const r = await fetch('/api/roast', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error || 'The Judge tripped up. Try again.');
+  return d as T;
+}
+
+function RoastInner() {
   const router = useRouter();
-  const { images, addImage, startAnalysis, reset, overallStatus, persona, setPersona, setIntent } = useAnalysis();
-  const hasHistory = useSyncExternalStore(subscribeSessions, getSessionsSnapshot, getSessionsServerSnapshot);
-  const [readingShot, setReadingShot] = useState(false);
-  const [triageQuestions, setTriageQuestions] = useState<TriageQuestion[] | null>(null);
-  const [showIntro, setShowIntro] = useState(false);
+  const demo = useSearchParams().get('demo') === '1';
+  const reduced = useReducedMotion();
+
+  const [phase, setPhase] = useState<Phase>('empty');
+  const [file, setFile] = useState<File | null>(null);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const base64 = useRef<string | null>(null);
+  const sessionId = useRef<string>('');
+
+  const [fast, setFast] = useState<Fast | null>(null);
+  const [fastFailed, setFastFailed] = useState(false);
+  const [deep, setDeep] = useState<Deep | null>(null);
+  const [deepError, setDeepError] = useState<string | null>(null);
+
+  const [qIndex, setQIndex] = useState(0);
+  const [answers, setAnswers] = useState<Array<{ question: string; answer: string }>>([]);
+  const [adjust, setAdjust] = useState<Adjust | null>(null);
+  const [adjustDone, setAdjustDone] = useState(false);
+
+  const [persona, setPersona] = useState<PersonaId>('friend');
+  const [lines, setLines] = useState<Partial<Record<PersonaId, string>>>({});
+  const [voiceBusy, setVoiceBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [round, setRound] = useState<RoundResult | null>(null);
+
+  // ── Start: from a handed-over shot, a picked file, or the demo ─────────
+  const start = useCallback(async (f: File | null) => {
+    sessionId.current = crypto.randomUUID();
+    setFast(null); setFastFailed(false); setDeep(null); setDeepError(null);
+    setQIndex(0); setAnswers([]); setAdjust(null); setAdjustDone(false); setLines({}); setPersona('friend'); setOpen(false); setRound(null);
+    setPhase('looking');
+
+    if (demo) {
+      setPhotoUrl('/api/roast?demo=photo');
+      wait(2000).then(() => { setFast(DEMO.fast); setLines({ friend: DEMO.fast.roastLine }); });
+      wait(8000).then(() => setDeep(DEMO.deep));
+      return;
+    }
+    if (!f) return;
+    setFile(f);
+    setPhotoUrl(URL.createObjectURL(f));
+    const b64 = await resizeImageToBase64(f, 1024);
+    base64.current = b64;
+    const sid = sessionId.current;
+
+    post<Fast>({ action: 'fast', base64: b64, persona: 'friend', sessionId: sid })
+      .then(r => { if (sid !== sessionId.current) return; setFast(r); setLines({ friend: r.roastLine }); })
+      .catch(() => { if (sid === sessionId.current) setFastFailed(true); });
+
+    Promise.race([
+      post<Deep>({ action: 'deep', base64: b64, persona: 'friend', sessionId: sid }),
+      wait(DEEP_TIMEOUT_MS).then(() => { throw new Error('The Judge is taking too long.'); }),
+    ])
+      .then(r => { if (sid === sessionId.current) setDeep(r); })
+      .catch((e: Error) => { if (sid === sessionId.current) setDeepError(e.message); });
+  }, [demo]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const count = parseInt(localStorage.getItem(FTUE_KEY) || '0', 10) || 0;
-    if (count < FTUE_MAX_SHOWS) setShowIntro(true);
-  }, []);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (demo) { start(null); return; }
+    const handed = takePendingShot('roast');
+    if (handed) start(handed);
+  }, [demo, start]);
 
-  const dismissIntro = () => {
-    if (typeof window !== 'undefined') {
-      const count = parseInt(localStorage.getItem(FTUE_KEY) || '0', 10) || 0;
-      localStorage.setItem(FTUE_KEY, String(count + 1));
-    }
-    setShowIntro(false);
+  useEffect(() => () => { if (photoUrl?.startsWith('blob:')) URL.revokeObjectURL(photoUrl); }, [photoUrl]);
+
+  // ── looking → line: type the roast line onto the photo ─────────────────
+  const line = lines[persona] ?? fast?.roastLine ?? '';
+  useEffect(() => {
+    if (phase !== 'looking' || !fast) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPhase('line');
+  }, [phase, fast]);
+
+  useEffect(() => {
+    if (phase !== 'line') return;
+    const words = line.split(' ').length;
+    const t = setTimeout(() => withTransition(() => setPhase('lift'), reduced), reduced ? 1200 : words * WORD_MS + 700 + 1100);
+    return () => clearTimeout(t);
+  }, [phase, line, reduced]);
+
+
+  // ── lift: questions are optional; answers re-score once the deep result is in ──
+  const questions = fast?.questions ?? [];
+  const questionsDone = qIndex >= questions.length;
+
+  useEffect(() => {
+    if (!deep || !questionsDone || answers.length === 0 || adjustDone) return;
+    let live = true;
+    const run = demo
+      ? wait(800).then(() => DEMO.adjust(answers[0].answer))
+      : post<Adjust>({ action: 'adjust', deep, answers, roastLine: fast?.roastLine ?? '', sessionId: sessionId.current });
+    run.then(a => { if (live) setAdjust(a); }).catch(() => {}).finally(() => { if (live) setAdjustDone(true); });
+    return () => { live = false; };
+  }, [deep, questionsDone, answers, adjustDone, demo, fast]);
+
+  const finalReady = !!deep && questionsDone && (answers.length === 0 || adjustDone);
+  const finalScore = adjust?.score ?? deep?.score ?? null;
+
+  // Fold the round into the stats once, from the final result
+  useEffect(() => {
+    if (!finalReady || !deep || round || demo) return;
+    setRound(recordRound({
+      id: `roast:${sessionId.current}`,
+      kind: 'roast',
+      scores: deep.skills,
+      homework: deep.fixes.map(f => f.fix).slice(0, 3),
+    }));
+  }, [finalReady, deep, round, demo]);
+
+  // Auto-advance once the score has landed and nobody is mid-question
+  const lifting = phase === 'lift' || (phase === 'looking' && fastFailed && (!!deep || !!deepError));
+  useEffect(() => {
+    if (!lifting || !finalReady) return;
+    const t = setTimeout(() => withTransition(() => setPhase('card'), reduced), 2600);
+    return () => clearTimeout(t);
+  }, [lifting, finalReady, reduced]);
+
+  const answer = (a: string | null) => {
+    const q = questions[qIndex];
+    if (a && q) setAnswers(x => [...x, { question: q.text, answer: a }]);
+    setQIndex(i => (a === null ? questions.length : i + 1)); // Skip ends the questions
   };
 
-  const goAnalyze = () => {
-    startAnalysis();
-    router.push('/processing');
-  };
-
-  const handleAnalyze = async () => {
-    if (images.length === 0 || readingShot) return;
-    setReadingShot(true);
+  const swapVoice = async () => {
+    const next: PersonaId = persona === 'friend' ? 'editor' : 'friend';
+    if (lines[next]) { setPersona(next); return; }
+    setVoiceBusy(true);
     try {
-      const first = images[0];
-      const base64 = await resizeImageToBase64(first.file, 768);
-      const res = await fetch('/api/triage', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ base64 }),
-      });
-      const data: { questions?: TriageQuestion[] } = res.ok ? await res.json() : { questions: [] };
-      const qs = Array.isArray(data.questions) ? data.questions : [];
-      if (qs.length > 0) {
-        setTriageQuestions(qs);
-        setReadingShot(false);
-      } else {
-        setIntent(null);
-        goAnalyze();
-      }
-    } catch {
-      setReadingShot(false);
-      setIntent(null);
-      goAnalyze();
-    }
+      const r = demo
+        ? await wait(1600).then(() => ({ roastLine: DEMO.editor, questions: [] }))
+        : await post<Fast>({ action: 'fast', base64: base64.current, persona: next, sessionId: sessionId.current });
+      setLines(l => ({ ...l, [next]: r.roastLine }));
+      setPersona(next);
+    } catch { /* keep the current voice */ }
+    setVoiceBusy(false);
   };
 
-  const handleSkip = () => {
-    setTriageQuestions(null);
-    setIntent(null);
-    goAnalyze();
+  const challenge = () => {
+    if (file) setPendingShot(file, 'pick');
+    router.push('/');
   };
 
-  const handleSubmitIntent = (intent: Intent) => {
-    setTriageQuestions(null);
-    setIntent(intent.answers.length > 0 ? intent : null);
-    goAnalyze();
-  };
+  // ── Views ──────────────────────────────────────────────────────────────
+  if (phase === 'empty') {
+    return (
+      <div className="min-h-dvh flex flex-col px-5 py-5">
+        <div className="mb-7"><Logo /></div>
+        <h1 className="font-body font-black text-[40px] leading-none tracking-tight mb-8">Get roasted.</h1>
+        <div className="flex justify-center">
+          <label className="w-60 h-60 rounded-full bg-ink text-panel flex flex-col items-center justify-center gap-2.5 cursor-pointer touch-manipulation active:opacity-80">
+            <input type="file" accept="image/*" className="sr-only" onChange={e => { const f = e.target.files?.[0]; if (f) start(f); e.target.value = ''; }} />
+            <span className="font-body font-black text-[64px] leading-[0.8]" aria-hidden="true">＋</span>
+            <span className="font-body font-black text-xs tracking-[0.12em]">ADD YOUR SHOT</span>
+          </label>
+        </div>
+      </div>
+    );
+  }
 
-  const busy = readingShot || overallStatus === 'processing';
+  if (phase === 'card' && deep) {
+    const [top, ...more] = deep.fixes;
+    return (
+      <div className="min-h-dvh flex flex-col gap-3.5 px-5 py-5">
+        <div className="flex items-center justify-between">
+          <Logo size="sm" />
+          <button type="button" onClick={swapVoice} disabled={voiceBusy} aria-busy={voiceBusy}
+            className="h-9 px-3.5 rounded-full border border-ink/25 font-body text-xs touch-manipulation disabled:opacity-60">
+            Judge: <strong className="font-black">{persona === 'friend' ? 'Friend' : 'Editor'}</strong> {voiceBusy ? '…' : '▾'}
+          </button>
+        </div>
+
+        <div className="relative" style={{ viewTransitionName: 'roast-photo' }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={photoUrl ?? ''} alt="Your shot" className="w-full max-h-[38dvh] object-cover bg-ink/10" />
+          {deep.move && <TargetRing move={deep.move} />}
+          <span className="absolute left-3 bottom-3 bg-ink text-panel px-3.5 py-2 flex items-baseline gap-1" style={{ viewTransitionName: 'roast-score' }}>
+            <span className="font-body font-black text-[34px] leading-none">{finalScore}</span>
+            <span className="font-body text-xs text-panel/60">/10</span>
+          </span>
+        </div>
+        {adjust?.reason && <p className={`${eyebrow} text-ink/50 -mt-1.5`}>{adjust.reason}</p>}
+
+        {line && <p className="font-display text-[19px] leading-snug rise-in" style={{ fontWeight: 500, animationDelay: '120ms' }}>{line}</p>}
+
+        {top && (
+          <div className="border-l-[3px] border-blast pl-3 py-0.5 rise-in" style={{ animationDelay: '220ms' }}>
+            <p className={`${eyebrow} text-[9px] text-blast mb-1`}>Fix this first →</p>
+            <p className="font-display italic text-sm leading-snug text-ink/65" style={{ fontWeight: 500 }}>{top.fix}</p>
+          </div>
+        )}
+        {deep.move && <div className="rise-in" style={{ animationDelay: '320ms' }}><MoveDiagram move={deep.move} photoUrl={photoUrl ?? ''} /></div>}
+        {deep.frame && <div className="rise-in" style={{ animationDelay: '420ms' }}><FramingDiagram frame={deep.frame} photoUrl={photoUrl ?? ''} /></div>}
+
+        {open && (
+          <div id="more" className="flex flex-col gap-2 font-body text-[13px] leading-snug text-ink/75">
+            {more.map((f, i) => <p key={i}><strong>{i === 0 ? 'Then:' : 'And:'}</strong> {f.fix}</p>)}
+            <p className="text-ink/55">{(Object.keys(SKILL_LABELS) as (keyof SkillScores)[]).map(k => `${SKILL_LABELS[k]} ${deep.skills[k]}`).join(' · ')}</p>
+          </div>
+        )}
+        <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-controls="more"
+          className="self-start min-h-11 font-body text-[13px] text-ink/60 touch-manipulation">
+          {open ? 'Less' : `${more.length ? `${more.length} more fix${more.length > 1 ? 'es' : ''} + ` : ''}scores`}
+        </button>
+
+        {round && <StatsDeltaChip before={round.before} after={round.after} />}
+
+        <div className="flex-1" />
+        <button type="button" onClick={challenge} className={btnPrimary}>Challenge a friend with it →</button>
+        <button type="button" onClick={() => (demo ? start(null) : router.push('/'))} className={btnSecondary}>{demo ? 'Replay the demo' : 'Roast another'}</button>
+      </div>
+    );
+  }
+
+  // No roast line came back: go straight to the score once the deep result is in
+  const lifted = phase === 'lift' || (phase === 'looking' && fastFailed && (!!deep || !!deepError));
+
+  const q = questions[qIndex];
 
   return (
-    <div className="flex flex-col min-h-dvh bg-panel px-5 py-5">
-
-      {/* Logo row */}
-      <div className="flex items-center justify-between mb-4">
-        <Link href="/" aria-label="Home" className="flex items-center gap-2 touch-manipulation">
-          <span className="w-3 h-3 rounded-full bg-ink shrink-0" aria-hidden="true" />
-          <span className="font-display font-bold text-2xl text-ink leading-none">unsuck</span>
-        </Link>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setShowIntro(true)}
-            aria-label="What is this?"
-            className="h-8 px-3.5 rounded-full border-2 border-ink/30 flex items-center gap-1.5 text-ink/70 touch-manipulation active:bg-ink/5"
-          >
-            <span className="font-body font-black text-sm leading-none">?</span>
-            <span className="font-body font-black text-[10px] uppercase tracking-widest">What&rsquo;s this</span>
-          </button>
-          {images.length > 0 && (
-            <button
-              onClick={reset}
-              disabled={busy}
-              aria-label="Clear photos"
-              className="w-8 h-8 rounded-full border-2 border-ink flex items-center justify-center text-ink text-sm touch-manipulation disabled:opacity-40"
-            >
-              ✕
-            </button>
-          )}
-        </div>
+    <div className="min-h-dvh flex flex-col px-5 py-5 overflow-hidden">
+      <div className="flex items-center justify-between mb-3">
+        <Logo size="sm" />
+        <span className={`${eyebrow} text-ink/45`}>{demo ? 'Demo' : 'Roast'}</span>
       </div>
 
-      {/* Ticket counter rule */}
-      <div className="flex items-center gap-2.5 mb-1">
-        <span className="font-body font-black text-xs tracking-widest text-blast tabular-nums">
-          {String(images.length).padStart(2, '0')}
-        </span>
-        <div className="flex-1 border-t border-ink/40" />
-        <span className="font-body font-black text-xs tracking-widest text-ink/40">05 MAX</span>
-      </div>
+      {/* The photo: full height while the Judge looks and writes, then it lifts to make room */}
+      <div className={`relative overflow-hidden bg-ink/10 ${lifted ? 'h-[44dvh]' : 'h-[66dvh]'}`} style={{ viewTransitionName: 'roast-photo' }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {photoUrl && <img src={photoUrl} alt="Your shot" className="absolute inset-0 w-full h-full object-cover" />}
 
-      {/* Big headline */}
-      <h1
-        className="font-body font-black text-ink leading-none mb-4"
-        style={{ fontSize: 'clamp(36px, 11vw, 44px)', letterSpacing: '-0.02em' }}
-      >
-        Show me<br />your shots
-      </h1>
+        {phase === 'looking' && <ScanOverlay />}
 
-      {/* Drop zone + camera */}
-      <div className="flex flex-col items-center gap-3 mb-4">
-        <DropZone />
-
-        {/* Take a photo — opens native camera directly */}
-        {images.length < 5 && (
-          <label
-            htmlFor="camera-capture-input"
-            className="flex items-center gap-2 font-body font-black text-sm text-ink/60 hover:text-ink rounded-full border border-ink/20 px-5 py-2 cursor-pointer touch-manipulation transition-colors active:bg-ink/5"
-          >
-            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
-            </svg>
-            Take a photo
-            <input
-              id="camera-capture-input"
-              type="file"
-              accept="image/*"
-              capture="environment"
-              className="sr-only"
-              onChange={e => {
-                if (!e.target.files) return;
-                const available = 5 - images.length;
-                Array.from(e.target.files).slice(0, available).forEach(addImage);
-                e.target.value = '';
-              }}
-            />
-          </label>
-        )}
-
-        {images.length > 0 && <ThumbnailStrip />}
-      </div>
-
-      {/* Critic voice */}
-      <div className="mb-4">
-        <p className="font-body font-black text-xs tracking-widest text-ink/40 uppercase mb-2.5">
-          Pick Critic Voice
-        </p>
-        <div className="flex gap-2" role="radiogroup" aria-label="Critic voice">
-          {Object.values(PERSONAS).map((p) => {
-            const on = persona === p.id;
-            return (
-              <button
-                key={p.id}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                onClick={() => setPersona(p.id as PersonaId)}
-                className={cn(
-                  'flex-1 rounded-full px-4 py-2.5 font-body font-black text-sm text-center transition-colors touch-manipulation focus-visible:outline focus-visible:outline-2 focus-visible:outline-blast',
-                  on
-                    ? 'bg-ink text-panel'
-                    : 'bg-transparent text-ink/50 border border-ink/25'
-                )}
-              >
-                {on ? '● ' : '○ '}{p.label}
-              </button>
-            );
-          })}
-        </div>
-        {/* What this persona sounds like */}
-        <div className="mt-3.5 space-y-2.5">
-          <p className="font-body text-sm text-ink/85 leading-snug">
-            {PERSONAS[persona].blurb}
-          </p>
-          <div className="border-l-[3px] border-blast pl-3 py-0.5">
-            <p className="font-body font-black text-[9px] tracking-widest text-blast uppercase leading-none mb-1">
-              Sample →
-            </p>
-            <p className="font-display italic text-[13px] text-ink/60 leading-snug" style={{ fontWeight: 500 }}>
-              {PERSONAS[persona].example}
+        {(phase === 'line' || lifted) && line && (
+          <div className="absolute inset-x-0 bottom-0 p-4 pt-16 bg-gradient-to-t from-ink/85 via-ink/50 to-transparent">
+            <p className="font-display text-panel text-[20px] leading-snug" style={{ fontWeight: 500 }} aria-live="polite">
+              {lifted || reduced ? line : <BlurWords text={line} />}
             </p>
           </div>
+        )}
+      </div>
+
+      {/* Below the lifted photo: the score calculating, and the questions */}
+      {lifted && <div className="flex flex-col gap-4 pt-5">
+        <div className="flex items-center gap-4">
+          <div className="w-[84px] h-[84px] shrink-0 bg-ink text-panel flex items-baseline justify-center pt-4 rise-in" style={{ viewTransitionName: 'roast-score' }}>
+            {finalReady && finalScore !== null ? (
+              <><span className="font-body font-black text-[40px] leading-none pop-in">{finalScore}</span><span className="font-body text-xs text-panel/60">/10</span></>
+            ) : (
+              <span className="font-body font-black text-[40px] leading-none text-panel/30 animate-pulse" aria-hidden="true">?</span>
+            )}
+          </div>
+          <div className="flex-1 min-w-0 rise-in" style={{ animationDelay: '80ms' }}>
+            <p className={`${eyebrow} text-ink/45 mb-1`}>Your score</p>
+            {deepError ? (
+              <p className="font-body text-sm text-danger" role="alert">{deepError}</p>
+            ) : finalReady ? (
+              <p className="font-body font-black text-[15px] leading-snug" role="status">{adjust?.reason || 'The Judge has spoken.'}</p>
+            ) : (
+              <>
+                <p className="font-body text-sm text-ink/60" role="status">{answers.length && deep ? 'Weighing your answer…' : 'Calculating…'}</p>
+                {!reduced && <div className="mt-2 h-1 bg-ink/10 overflow-hidden"><div className="h-full w-1/3 bg-blast animate-[slide_1.2s_ease-in-out_infinite]" /></div>}
+              </>
+            )}
+          </div>
         </div>
-      </div>
 
-      {/* Dotted ticket rule */}
-      <div className="border-t-2 border-dotted border-ink/35 mb-4" />
+        {q && !questionsDone && !deepError && (
+          <div key={qIndex} className="bg-[#FFFDF7] rounded-2xl p-4 flex flex-col gap-3 rise-in" style={{ animationDelay: '160ms' }}>
+            <p className="font-body font-black text-[15px] leading-snug">{q.text}</p>
+            <div className="flex flex-wrap gap-2">
+              {q.options.map(o => (
+                <button key={o} type="button" onClick={() => answer(o)}
+                  className="min-h-11 px-4 rounded-full border border-ink/30 font-body text-[13px] font-bold touch-manipulation active:bg-ink active:text-panel">
+                  {o}
+                </button>
+              ))}
+            </div>
+            <button type="button" onClick={() => answer(null)} className="self-start min-h-11 font-body text-[13px] text-ink/50 touch-manipulation">Skip</button>
+          </div>
+        )}
 
-      {/* Privacy + barcode row */}
-      <div className="flex items-center justify-between mb-5">
-        <p className="font-body text-xs text-ink/50 leading-snug max-w-[160px]">
-          <strong className="text-ink font-bold">Nothing stored.</strong> Read once, then gone.
-        </p>
-        <Barcode />
-      </div>
-
-      {/* CTA */}
-      <button
-        onClick={handleAnalyze}
-        disabled={busy || images.length === 0}
-        aria-disabled={busy || images.length === 0}
-        aria-busy={readingShot}
-        className="w-full bg-blast text-ink rounded-full py-4 font-body font-black text-base uppercase tracking-wide disabled:opacity-40 active:opacity-80 touch-manipulation focus-visible:outline focus-visible:outline-4 focus-visible:outline-blast focus-visible:outline-offset-2 transition-opacity"
-      >
-        {readingShot ? 'Reading your shot…' : 'Roast my photos →'}
-      </button>
-
-      {images.length === 0 && (
-        <p className="text-center font-body text-xs text-ink/35 mt-3">
-          Add a photo above to get started
-        </p>
-      )}
-
-      {hasHistory && (
-        <Link href="/stats" className="block font-body text-xs text-ink/40 text-center mt-2 touch-manipulation">
-          ↩ Your stats are saved — new shots show your progress →
-        </Link>
-      )}
-
-      {triageQuestions && triageQuestions.length > 0 && (
-        <IntentModal
-          questions={triageQuestions}
-          onSkip={handleSkip}
-          onSubmit={handleSubmitIntent}
-        />
-      )}
-
-      {showIntro && <FTUEIntro onDismiss={dismissIntro} />}
+        {deepError ? (
+          <button type="button" onClick={() => start(file)} className={btnPrimary}>Try again</button>
+        ) : finalReady ? (
+          <button type="button" onClick={() => withTransition(() => setPhase('card'), reduced)} className={`${btnPrimary} rise-in`}>See what went wrong →</button>
+        ) : null}
+      </div>}
     </div>
+  );
+}
+
+export default function RoastPage() {
+  return (
+    <Suspense fallback={null}>
+      <RoastInner />
+    </Suspense>
   );
 }

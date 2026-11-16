@@ -1,0 +1,6 @@
+{"ts":1794852632917,"node":"f_judge","field":"removed","from":"Judge","to":null,"needsBuild":true}
+{"ts":1794853629561,"node":"judge","field":"settings.metric.value","from":"vibe","to":"composition","needsBuild":false}
+{"ts":1794853630036,"node":"judge","field":"settings.metric.value","from":"composition","to":"creativity","needsBuild":false}
+{"ts":1794853631289,"node":"judge","field":"settings.metric.value","from":"creativity","to":"goofy","needsBuild":false}
+{"ts":1794853639495,"node":"critique","field":"settings.persona.value","from":"friend","to":"editor","needsBuild":false}
+{"ts":1794853639495,"node":"critique","field":"settings.persona.value","from":"editor","to":"friend","needsBuild":false}
