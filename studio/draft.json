@@ -5,7 +5,8 @@
  "previewUrl": "http://localhost:3000/",
  "hooks": {
   "health": "http://localhost:3000/",
-  "golive": "http://localhost:3000/api/studio/golive"
+  "golive": "http://localhost:3000/api/studio/golive",
+  "evalrun": "http://localhost:3000/api/studio/evals"
  },
  "fileRoots": [],
  "flows": [
@@ -144,8 +145,8 @@
      "id": "b_send",
      "type": "screen",
      "title": "Now send it",
-     "desc": "Your shot vs \"Waiting for their shot\" (breathing viewfinder)",
-     "shows": "Send to another; While you wait: roast it",
+     "desc": "Your shot vs “Waiting for their shot”; your shot is roasted automatically while you wait",
+     "shows": "Send to another; While you wait: score, roast line, top fix (full roast behind a tap)",
      "wired": true
     },
     {
@@ -159,7 +160,7 @@
      "type": "screen",
      "title": "Battle verdict",
      "desc": "You win / Riya wins, one reason with both names, stats chip",
-     "shows": "See the breakdown; Share result; Rematch",
+     "shows": "See the breakdown; Your roast (while you waited); Share result; Rematch; ‹ back home",
      "wired": true
     },
     {
@@ -1046,9 +1047,10 @@
      "Vibe battle"
     ],
     "sections": [
-     "You vs “Waiting for their shot”",
+     "‹ back · You vs “Waiting for their shot”",
      "Send to another",
-     "While you wait: roast it"
+     "While you wait: the Judge on your shot (auto)",
+     "Turns into the result when they play"
     ],
     "links": [
      {
@@ -1095,10 +1097,10 @@
      "Vibe battle"
     ],
     "sections": [
-     "Both photos + roasts",
+     "‹ back · both photos + roasts",
      "You win / Riya wins",
      "Reason · stats chip",
-     "See the breakdown",
+     "Your roast (while you waited)",
      "Share result · Rematch"
     ],
     "links": [
@@ -1198,16 +1200,16 @@
   {
    "label": "Eval agent watching quality",
    "bar": "Weekly run, ₹10 cap, reports regressions",
-   "now": "Researched; not built",
-   "state": "bad"
+   "now": "v1 built; first run waits on GOOGLE_API_KEY in .env.local",
+   "state": "warn"
   }
  ],
  "blueprints": [
   {
    "id": "evals",
    "title": "Eval agent",
-   "summary": "An independent judge of the Judge. It checks whether the critic SAW the photo correctly (grounding, defects named, scores move the right way), not whether its taste is right: research shows people only moderately agree on taste, and vision models judge it weakly. Weekly, ₹10 hard cap.",
-   "status": "designing",
+   "summary": "v1 built: Run evals in Go live grades recent roasts (code checks + yes/no judge, ₹10 cap), writes a better critique for failures, and sends fix ideas to the Build tab for you to accept.",
+   "status": "built",
    "phase": "v2",
    "effort": "2 sessions",
    "cost": "≤ ₹10 / run",
@@ -1593,8 +1595,8 @@
   {
    "id": "waitroast",
    "title": "Roast while you wait",
-   "summary": "On “Now send it”, your own shot runs through the roast sequence automatically, so the wait for your friend becomes “here’s how yours could be better”.",
-   "status": "idea",
+   "summary": "Built: the moment the challenge is out, your own shot goes through the Judge automatically; the verdict screen keeps “Your roast” to review.",
+   "status": "built",
    "phase": "v1",
    "effort": "½ session",
    "cost": "≈ ₹0.56 per battle",

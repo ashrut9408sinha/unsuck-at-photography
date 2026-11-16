@@ -43,3 +43,4 @@ studio/*.log
 .env*.local
 reports/
 research_notes/
+evals/results/

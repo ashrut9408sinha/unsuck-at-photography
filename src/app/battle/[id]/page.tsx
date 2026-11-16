@@ -7,9 +7,10 @@ import { resizeImageToBase64 } from '@/lib/colorAnalysis';
 import { normalizePhoto } from '@/lib/photoFile';
 import VersusCard from '@/components/battle/VersusCard';
 import ScanOverlay from '@/components/roast/ScanOverlay';
-import { Logo, METRIC_LABELS, btnPrimary, eyebrow } from '@/components/ui/kit';
+import { useBattleRoast, BattleRoastPanel } from '@/components/roast/BattleRoast';
+import { Logo, METRIC_LABELS, btnPrimary, eyebrow, BackButton } from '@/components/ui/kit';
 import { recordRound, scoresForSlot, RoundResult } from '@/lib/storage';
-import { addMyBattle, getName, myRoleIn, peekPendingShot, setName as saveName, setPendingShot } from '@/lib/me';
+import { addMyBattle, getName, myRoleIn, peekPendingShot, setName as saveName } from '@/lib/me';
 
 interface PublicBattle {
   id: string;
@@ -62,7 +63,6 @@ function BattlePageInner() {
   const [sent, setSent] = useState(searchParams.get('sent') === '1');
   const [round, setRound] = useState<RoundResult | null>(null);
   const [name, setName] = useState('');
-  const [roasting, setRoasting] = useState(false);
   const [myShotUrl, setMyShotUrl] = useState<string | null>(null);
 
   // Role and name live in localStorage — read them after mount
@@ -106,6 +106,14 @@ function BattlePageInner() {
     if (verdict && (role === 'A' || role === 'B')) recordMine(verdict, role);
   }, [verdict, role, recordMine]);
 
+  // The challenger's own shot goes through the Judge automatically while they wait (no extra tap)
+  const getMyShot = useCallback(async (): Promise<File | null> => {
+    const f = peekPendingShot(id); if (f) return f;
+    if (!battle?.photoAUrl) return null;
+    try { const blob = await (await fetch(battle.photoAUrl)).blob(); return new File([blob], 'your-shot.jpg', { type: blob.type || 'image/jpeg' }); } catch { return null; }
+  }, [id, battle?.photoAUrl]);
+  const { roast: myRoast, status: myRoastStatus } = useBattleRoast(id, role === 'A' && !!battle && !battle.verdictJson, getMyShot);
+
   // Owner waiting: poll every 5s until the friend plays
   useEffect(() => {
     if (role !== 'A' || !battle || battle.verdictJson) return;
@@ -144,23 +152,6 @@ function BattlePageInner() {
     setSubmitting(false);
   }, [id, battle, name, submitting, fetchBattle]);
 
-  const roastMine = useCallback(async () => {
-    if (!battle || roasting) return;
-    setRoasting(true);
-    let file = peekPendingShot(id);
-    if (!file) {
-      // After a reload the original is gone — roast the stored copy instead
-      try {
-        const blob = await (await fetch(battle.photoAUrl)).blob();
-        file = new File([blob], 'your-shot.jpg', { type: blob.type || 'image/jpeg' });
-      } catch {
-        setRoasting(false);
-        return;
-      }
-    }
-    setPendingShot(file, 'roast');
-    router.push('/roast');
-  }, [battle, id, roasting, router]);
 
   if (loading || role === undefined) return <LoadingView />;
 
@@ -210,6 +201,8 @@ function BattlePageInner() {
           mine={role}
           headline={headline}
           round={role ? round : null}
+          onBack={() => router.push('/')}
+          extra={role === 'A' && myRoast?.deep ? <BattleRoastPanel photoUrl={battle.photoAUrl} roast={myRoast} status="done" title="Your roast (while you waited)" /> : undefined}
           primary={role
             ? { label: shareNote ?? 'Share result →', onClick: share }
             : { label: 'Start your own battle →', onClick: () => router.push('/') }}
@@ -237,7 +230,7 @@ function BattlePageInner() {
     return (
       <div className="min-h-dvh flex flex-col px-5 py-5">
         <div className="flex items-center justify-between mb-4">
-          <Logo />
+          <div className="flex items-center gap-1"><BackButton onClick={() => router.push('/')} /><Logo /></div>
           <span className={`${eyebrow} text-ink/45`}>{metricLabel} battle</span>
         </div>
 
@@ -265,19 +258,8 @@ function BattlePageInner() {
 
         <div className="flex-1 min-h-8" />
 
-        <button
-          type="button"
-          onClick={roastMine}
-          disabled={roasting}
-          className="border-t-2 border-dotted border-ink/35 py-4 flex items-center justify-between gap-3 text-left touch-manipulation active:opacity-70"
-        >
-          <span className="flex flex-col gap-0.5">
-            <span className="font-body font-black text-[15px]">While you wait</span>
-            <span className="font-body text-[13px] text-ink/55">{roasting ? 'Opening the roast…' : 'Get this shot roasted on its own'}</span>
-          </span>
-          <span className="font-body font-black text-lg" aria-hidden="true">→</span>
-        </button>
-        <p className="font-body text-xs text-ink/45">It stays on your home screen until they play. You’ll see the result here.</p>
+        <BattleRoastPanel photoUrl={battle.photoAUrl} roast={myRoast} status={myRoastStatus} />
+        <p className="font-body text-xs text-ink/45 mt-3">It stays on your home screen until they play. This screen turns into the result the moment they do.</p>
       </div>
     );
   }

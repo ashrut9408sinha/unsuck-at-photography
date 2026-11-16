@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { BackButton } from '@/components/ui/kit';
 import { useMemo, useSyncExternalStore } from 'react';
 import PatternSummary from '@/components/summary/PatternSummary';
 import { getSessionsRaw, compareWithPrevious } from '@/lib/storage';
@@ -50,6 +51,7 @@ export default function StatsPage() {
 
   return (
     <div className="flex flex-col min-h-dvh bg-panel">
+      <div className="px-5 pt-4"><BackButton href="/" /></div>
       <div className="flex-1 px-5 pb-6">
         <PatternSummary
           report={data.report}

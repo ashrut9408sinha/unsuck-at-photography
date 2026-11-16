@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { promises as dns } from 'node:dns';
 import { execFileSync } from 'node:child_process';
+import { latestRun } from '@/evals/agent';
 
 // Studio's Go live tab (local development ONLY: 404 in production, loopback only).
 // Reads PRODUCTION telemetry through Upstash's REST API with the read-only token, so nothing here can write.
@@ -92,10 +93,14 @@ export async function GET(req: NextRequest) {
   const dirty = sh('git', ['status', '--porcelain']); const ahead = sh('git', ['rev-list', '--count', '@{u}..HEAD']);
   checks.push({ id: 'git', label: 'Code saved to GitHub', ok: dirty === '' && ahead === '0', detail: `${dirty ? dirty.split('\n').length + ' uncommitted files' : 'committed'}; ${ahead === null ? 'branch not tracking GitHub' : ahead + ' commits not pushed'}` });
 
+  // Eval results (saved locally by the eval agent) ride along on each roast
+  const run = await latestRun();
+  const evals = new Map((run?.results ?? []).map(e => [e.id, e]));
   return NextResponse.json({
     env: envWanted, checks, kpis,
+    evalRun: run ? { at: run.at, n: run.n, passRate: run.passRate, spentInr: run.spentInr, budgetInr: run.budgetInr, stoppedForBudget: run.stoppedForBudget, judgeModel: run.judgeModel, byCheck: run.byCheck, worst: run.worst, recommendations: run.recommendations } : null,
     agents: Object.values(agents).sort((a, b) => b.inr - a.inr),
-    feed: roasts.slice(0, 60).map(r => ({ ...r, thumbUrl: r.thumb ? `/api/studio/golive?thumb=${encodeURIComponent(String(r.id))}` : null })),
+    feed: roasts.slice(0, 60).map(r => ({ ...r, eval: evals.get(String(r.id)) ?? null, thumbUrl: r.thumb ? `/api/studio/golive?thumb=${encodeURIComponent(String(r.id))}` : null })),
     recentFailures: failed.slice(0, 10).map(f => ({ ts: f.ts, label: f.label, model: f.model, error: f.error })),
   });
 }

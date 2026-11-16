@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Logo, btnPrimary, btnSecondary, eyebrow, SKILL_LABELS, StatsDeltaChip } from '@/components/ui/kit';
+import { Logo, btnPrimary, btnSecondary, eyebrow, SKILL_LABELS, StatsDeltaChip, BackButton } from '@/components/ui/kit';
 import { resizeImageToBase64 } from '@/lib/colorAnalysis';
 import { extractExif } from '@/lib/exif';
 import { normalizePhoto } from '@/lib/photoFile';
@@ -236,7 +236,7 @@ function RoastInner() {
   if (phase === 'empty') {
     return (
       <div className="min-h-dvh flex flex-col px-5 py-5">
-        <div className="mb-7"><Logo /></div>
+        <div className="mb-7 flex items-center gap-1"><BackButton onClick={() => router.push('/')} /><Logo /></div>
         <h1 className="font-body font-black text-[40px] leading-none tracking-tight mb-8">Get roasted.</h1>
         {deepError && <p role="alert" className="font-body text-sm text-danger mb-4 -mt-4">{deepError}</p>}
         <div className="flex justify-center">
@@ -258,7 +258,7 @@ function RoastInner() {
     return (
       <div className="min-h-dvh flex flex-col gap-3.5 px-5 py-5">
         <div className="flex items-center justify-between">
-          <Logo size="sm" />
+          <div className="flex items-center gap-1"><BackButton onClick={() => router.push('/')} /><Logo size="sm" /></div>
           <button type="button" onClick={swapVoice} disabled={voiceBusy} aria-busy={voiceBusy}
             className="h-9 px-3.5 rounded-full border border-ink/25 font-body text-xs touch-manipulation disabled:opacity-60">
             Judge: <strong className="font-black">{persona === 'friend' ? 'Friend' : 'Editor'}</strong> {voiceBusy ? '…' : '▾'}
@@ -340,7 +340,7 @@ function RoastInner() {
   return (
     <div className="min-h-dvh flex flex-col px-5 py-5 overflow-hidden">
       <div className="flex items-center justify-between mb-3">
-        <Logo size="sm" />
+        <div className="flex items-center gap-1"><BackButton onClick={() => router.push('/')} /><Logo size="sm" /></div>
         <span className={`${eyebrow} text-ink/45`}>{demo ? 'Demo' : 'Roast'}</span>
       </div>
 

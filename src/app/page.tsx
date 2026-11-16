@@ -85,6 +85,21 @@ export default function HomePage() {
 
   useEffect(() => { window.scrollTo(0, 0); }, [stage]);
 
+  // The phone's back gesture steps back through home's stages instead of leaving the app
+  useEffect(() => {
+    if (stage !== 'home' && window.history.state?.unsuckStage !== stage) window.history.pushState({ ...window.history.state, unsuckStage: stage }, '');
+  }, [stage]);
+  useEffect(() => {
+    const back = (e: PopStateEvent) => {
+      const to = (e.state?.unsuckStage as Stage | undefined) ?? 'home';
+      setStage(to);
+      if (to === 'home') { setShotA(null); setShotB(null); setResult(null); }
+      if (to === 'pick') { setShotB(null); setResult(null); }
+    };
+    window.addEventListener('popstate', back);
+    return () => window.removeEventListener('popstate', back);
+  }, []);
+
   // Every picked photo is normalised first (HEIC → JPEG off Safari); a format that won't open says so
   const accept = (file: File, then: (f: File) => void) => {
     setError(null);
@@ -238,6 +253,7 @@ export default function HomePage() {
             label: 'Compare again',
             onClick: pickSecond,
           }}
+          onBack={() => { setResult(null); setShotB(null); setStage('pick'); }}
         />
         {error && <p role="alert" className="font-body text-xs text-danger text-center -mt-2 pb-4">{error}</p>}
       </>

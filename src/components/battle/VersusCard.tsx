@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { BattleVerdict, BattleMetric, MatchMode } from '@/types';
 import { RoundResult } from '@/lib/storage';
-import { METRIC_LABELS, SKILL_LABELS, StatsDeltaChip, btnPrimary, btnSecondary, eyebrow, Logo } from '@/components/ui/kit';
+import { METRIC_LABELS, SKILL_LABELS, StatsDeltaChip, btnPrimary, btnSecondary, eyebrow, Logo, BackButton } from '@/components/ui/kit';
 
 interface Action {
   label: string;
@@ -29,13 +29,16 @@ interface VersusCardProps {
   round?: RoundResult | null;
   primary: Action;
   secondary?: Action;
+  onBack?: () => void;
+  // Shown above the buttons (e.g. "Your roast" in a battle)
+  extra?: React.ReactNode;
 }
 
 const DIMS = Object.keys(SKILL_LABELS) as (keyof typeof SKILL_LABELS)[];
 
 // One punchline per screen: winner, one reason, the stats chip. The breakdown waits behind a tap.
 export default function VersusCard({
-  photoAUrl, photoBUrl, verdict, metric, mode = 'battle', labelA, labelB, mine, headline, kicker, fix, round, primary, secondary,
+  photoAUrl, photoBUrl, verdict, metric, mode = 'battle', labelA, labelB, mine, headline, kicker, fix, round, primary, secondary, onBack, extra,
 }: VersusCardProps) {
   const [open, setOpen] = useState(false);
   const isCompare = mode === 'compare';
@@ -48,7 +51,7 @@ export default function VersusCard({
   return (
     <div className="min-h-dvh flex flex-col gap-3.5 px-5 py-5">
       <div className="flex items-center justify-between">
-        <Logo size="sm" />
+        <div className="flex items-center gap-1">{onBack && <BackButton onClick={onBack} />}<Logo size="sm" /></div>
         <span className={`${eyebrow} text-ink/45`}>{METRIC_LABELS[metric]} {isCompare ? 'compare' : 'battle'}</span>
       </div>
 
@@ -116,6 +119,8 @@ export default function VersusCard({
           </button>
         </>
       )}
+
+      {extra}
 
       <div className="flex-1" />
 
