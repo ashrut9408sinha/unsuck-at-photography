@@ -7,7 +7,7 @@ let _client: Redis | null = null;
 
 function getClient(): Redis {
   if (!_client) {
-    _client = new Redis(process.env.REDIS_URL!);
+    _client = new Redis((process.env.REDIS_URL || process.env.KV_URL)!);
     _client.on('error', (err) => console.error('[redis] connection error:', err));
   }
   return _client;
