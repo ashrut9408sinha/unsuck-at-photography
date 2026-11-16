@@ -24,6 +24,8 @@ interface PublicBattle {
   verdictJson?: string;
   createdAt: number;
   resolvedAt?: number;
+  scores?: { A?: number; B?: number };
+  criteria?: { A?: Record<string, number>; B?: Record<string, number> };
 }
 
 // A = started it, B = answered it, null = someone opening a shared link
@@ -123,6 +125,13 @@ function BattlePageInner() {
   }, [id, battle?.photoAUrl]);
   const { roast: myRoast, status: myRoastStatus } = useBattleRoast(id, role === 'A' && !!battle && !battle.verdictJson, getMyShot);
 
+  // Verdict in, scores still coming (the shared scorer runs just after): poll briefly until both land
+  useEffect(() => {
+    if (!battle?.verdictJson || (battle.scores?.A !== undefined && battle.scores?.B !== undefined)) return;
+    let n = 0; const t = setInterval(() => { if (++n > 20) clearInterval(t); else fetchBattle(); }, 2500);
+    return () => clearInterval(t);
+  }, [battle?.verdictJson, battle?.scores?.A, battle?.scores?.B, fetchBattle]);
+
   // Owner waiting: poll every 5s until the friend plays
   useEffect(() => {
     if (role !== 'A' || !battle || battle.verdictJson) return;
@@ -213,6 +222,8 @@ function BattlePageInner() {
           headline={headline}
           round={role ? round : null}
           onBack={() => router.push('/')}
+          scores={battle.scores ?? {}}
+          criteria={battle.criteria}
           extra={role === 'A' && myRoast?.deep ? <BattleRoastPanel photoUrl={battle.photoAUrl} roast={myRoast} status="done" title="Your roast (while you waited)" /> : undefined}
           primary={role
             ? { label: shareNote ?? 'Share result →', onClick: share }

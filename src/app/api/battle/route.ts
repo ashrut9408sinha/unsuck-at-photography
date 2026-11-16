@@ -1,8 +1,9 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
 import { createBattle, getBattle, updateBattle } from '@/lib/battleStore';
 import { judgeBattle, isQuotaError } from '@/lib/claude';
 import { BattleState, BattleMetric, PersonaId } from '@/types';
 import { guardGemini, rateLimit, MAX_IMAGE_B64, cleanId } from '@/lib/guard';
+import { scorePhoto, photoKey, cachedCritique } from '@/lib/photoScore';
 
 export const maxDuration = 60;
 
@@ -145,6 +146,18 @@ export async function POST(req: NextRequest) {
         opponentName,
         verdictJson: JSON.stringify(verdict),
         resolvedAt: Date.now(),
+      });
+
+      // Both overall scores come from the same scorer as roasts (owner's photo is usually cached from the wait screen)
+      const [keyA, keyB] = await Promise.all([photoKey(battle.photoABase64), photoKey(base64)]);
+      const needs = (await Promise.all([cachedCritique(keyA), cachedCritique(keyB)])).filter(x => !x).length;
+      let allowed = true;
+      for (let i = 0; i < needs && allowed; i++) allowed = (await guardGemini(req, 'roast-deep')).ok;
+      if (allowed) after(async () => {
+        try {
+          const [a, b] = await Promise.all([scorePhoto(battle.photoABase64, { key: keyA }), scorePhoto(base64, { key: keyB })]);
+          await updateBattle(id, { scores: { A: a.deep.score, B: b.deep.score }, criteria: { A: a.deep.criteria, B: b.deep.criteria } });
+        } catch (e) { console.error('[battle scores]', e); }
       });
 
       return NextResponse.json({ verdict });

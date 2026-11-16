@@ -131,6 +131,9 @@ export interface BattleState {
   verdictJson?: string;
   createdAt: number;
   resolvedAt?: number;
+  // Each photo's overall score from the one shared scorer (filled in just after the verdict)
+  scores?: { A?: number; B?: number };
+  criteria?: { A?: Record<string, number>; B?: Record<string, number> };
 }
 
 export type MatchMode = 'battle' | 'compare';

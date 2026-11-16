@@ -240,6 +240,7 @@ export default function HomePage() {
       <>
         <VersusCard
           mode="compare"
+          scores={null}
           photoAUrl={shotA.url}
           photoBUrl={shotB.url}
           verdict={result.verdict}

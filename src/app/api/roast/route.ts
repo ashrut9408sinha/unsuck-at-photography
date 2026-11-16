@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse, after } from 'next/server';
 import fs from 'node:fs/promises';
-import { roastFast, roastDeep, roastAdjust, isQuotaError, RoastDeep } from '@/lib/claude';
+import { roastFast, roastAdjust, isQuotaError, RoastDeep } from '@/lib/claude';
 import { trackPhoto, trackError } from '@/lib/analytics';
 import { logRoast, logRoastLine } from '@/lib/telemetry';
 import { guardGemini, cleanId, clip, MAX_IMAGE_B64 } from '@/lib/guard';
+import { photoKey, cachedCritique, scorePhoto, cachedLine, saveLine } from '@/lib/photoScore';
 import { PersonaId } from '@/types';
 
 export const maxDuration = 60;
@@ -34,18 +35,28 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'No photo' }, { status: 400 });
       }
       if (body.base64.length > MAX_IMAGE_B64) return NextResponse.json({ error: 'That photo is too big.' }, { status: 413 });
-      const g = await guardGemini(req, body.action === 'fast' ? 'roast-fast' : 'roast-deep');
-      if (!g.ok) return NextResponse.json({ error: g.error }, { status: g.status });
+      // Same photo → same answer: a fingerprint of the pixels finds earlier results (no Gemini call, no spend)
+      const key = await photoKey(body.base64);
+      const hit = body.action === 'fast' ? await cachedLine(key, persona) : await cachedCritique(key);
+      if (!hit) {
+        const g = await guardGemini(req, body.action === 'fast' ? 'roast-fast' : 'roast-deep');
+        if (!g.ok) return NextResponse.json({ error: g.error }, { status: g.status });
+      }
+      if (body.action === 'fast' && typeof hit === 'string') {
+        const cachedFast = JSON.parse(hit);
+        if (cachedFast.roastLine) logRoastLine(sessionId, cachedFast.roastLine, persona);
+        return NextResponse.json(cachedFast);
+      }
       if (body.action === 'fast') {
         const fast = await roastFast(body.base64, persona);
-        if (fast.roastLine) logRoastLine(sessionId, fast.roastLine, persona);
+        if (fast.roastLine) { logRoastLine(sessionId, fast.roastLine, persona); saveLine(key, persona, JSON.stringify(fast)); }
         return NextResponse.json(fast);
       }
       const started = Date.now();
       const e = body.exif && typeof body.exif === 'object' ? body.exif : null;
       const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
       const exif = e ? { hasExif: !!e.hasExif, iso: num(e.iso), aperture: num(e.aperture), focalLength: num(e.focalLength), shutterSpeedRaw: num(e.shutterSpeedRaw), shutterSpeed: clip(e.shutterSpeed, 12), camera: clip(e.camera, 40), lens: clip(e.lens, 40), takenAt: clip(e.takenAt, 5) } : undefined;
-      const deep = await roastDeep(body.base64, persona, exif);
+      const { deep, cached } = await scorePhoto(body.base64, { persona, exif, key });
       after(() => trackPhoto(sessionId));
       // For Studio's Go live tab: the critique, plus a small thumbnail kept 30 days
       logRoast({
@@ -53,7 +64,7 @@ export async function POST(req: NextRequest) {
         fixes: deep.fixes.map(f => ({ concept: f.concept, fix: f.fix })), praise: deep.praise,
         move: deep.move ? `${deep.move.action} ${deep.move.dir}` : undefined, frame: deep.frame?.technique,
         exif: exif?.hasExif ? [exif.shutterSpeed, exif.iso && `ISO ${exif.iso}`, exif.aperture && `f/${exif.aperture}`, exif.focalLength && `${exif.focalLength}mm`, exif.takenAt].filter(Boolean).join(' · ') : undefined,
-        ms: Date.now() - started,
+        ms: cached ? 0 : Date.now() - started,
       }, typeof body.thumb === 'string' && body.thumb.length < 80_000 ? body.thumb : undefined);
       return NextResponse.json(deep);
     }

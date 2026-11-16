@@ -88,7 +88,8 @@ async function generate(
   systemInstruction: string,
   thinking: Thinking,
   content: string | Part[],
-  retries = 2
+  retries = 2,
+  temperature?: number
 ): Promise<string> {
   const model = genAI.getGenerativeModel({
     model: modelName,
@@ -96,6 +97,7 @@ async function generate(
     // The old SDK doesn't type thinkingConfig, but passes it through to the API
     generationConfig: {
       responseMimeType: 'application/json',
+      ...(temperature !== undefined ? { temperature } : {}),
       thinkingConfig: thinkingConfig(modelName, thinking),
     } as GenerationConfig,
   });
@@ -734,8 +736,9 @@ function describeSettings(exif?: ExifData & { takenAt?: string }): string {
 
 export async function roastDeep(base64: string, persona?: PersonaId, exif?: ExifData & { takenAt?: string }): Promise<RoastDeep> {
   const system = `${getPersona(persona).systemPreamble}\n\n${ROAST_DEEP_PROMPT}`;
+  // Temperature 0: scoring the same photo twice should give the same answer (plus the per-photo cache)
   const text = await generate('roast-deep', ROAST_DEEP_MODEL, system, 'low',
-    [{ inlineData: { mimeType: 'image/jpeg', data: base64 } }, { text: `${describeSettings(exif)}\nReturn the JSON.` }]);
+    [{ inlineData: { mimeType: 'image/jpeg', data: base64 } }, { text: `${describeSettings(exif)}\nReturn the JSON.` }], 2, 0);
   const p = safeParse(text);
   if (!p) throw new Error('roast-deep: unparseable response');
   const cr = (p.criteria ?? {}) as Record<string, unknown>;
