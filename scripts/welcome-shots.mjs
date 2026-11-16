@@ -3,7 +3,7 @@ import fs from 'node:fs';
 const out = `${process.cwd()}/reports/welcome/`; fs.mkdirSync(out, { recursive: true });
 const exe = ['/Applications/Brave Browser.app/Contents/MacOS/Brave Browser', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => fs.existsSync(p));
 const b = await chromium.launch({ executablePath: exe, headless: true });
-const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, recordVideo: { dir: out, size: { width: 390, height: 844 } } });
+const ctx = await (async c => { await c.addInitScript(() => { try { localStorage.setItem('unsuck_internal', '1'); } catch {} }); return c; })(await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, recordVideo: { dir: out, size: { width: 390, height: 844 } } }));
 const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', e => errs.push(String(e)));
 await pg.goto('http://localhost:3000/'); await pg.waitForURL(/welcome/, { timeout: 15000 }); console.log('first visit redirected to', pg.url());
 await pg.waitForTimeout(1200); await pg.screenshot({ path: out + '1-hero.png' });

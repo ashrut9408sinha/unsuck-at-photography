@@ -4,7 +4,7 @@ import fs from 'node:fs';
 const [shotA, shotB] = process.argv.slice(2); const out = `${process.cwd()}/reports/battle-e2e/`; fs.mkdirSync(out, { recursive: true });
 const exe = ['/Applications/Brave Browser.app/Contents/MacOS/Brave Browser', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => fs.existsSync(p));
 const b = await chromium.launch({ executablePath: exe, headless: true });
-const mk = async () => { const c = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, permissions: ['clipboard-read', 'clipboard-write'] }); const p = await c.newPage(); p.errs = []; p.on('pageerror', e => p.errs.push(String(e))); return p; };
+const mk = async () => { const c = await (async c => { await c.addInitScript(() => { try { localStorage.setItem('unsuck_internal', '1'); } catch {} }); return c; })(await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, permissions: ['clipboard-read', 'clipboard-write'] })); const p = await c.newPage(); p.errs = []; p.on('pageerror', e => p.errs.push(String(e))); return p; };
 const me = await mk(), friend = await mk();
 const shot = (p, n) => p.screenshot({ path: out + n + '.png' });
 

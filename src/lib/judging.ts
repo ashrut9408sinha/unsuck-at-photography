@@ -27,3 +27,16 @@ export function microFrom(a: RoastDeep, b: RoastDeep): BattleVerdict['microScore
   const p = (k: 'composition' | 'light' | 'color' | 'sharpness' | 'creativity') => [a.criteria![k], b.criteria![k]] as [number, number];
   return { composition: p('composition'), exposure: p('light'), color: p('color'), sharpness: p('sharpness'), creativity: p('creativity') };
 }
+
+// The round's own score, shown big on the verdict (the higher one always wins the round). Null for goofiness.
+export function roundScore(metric: BattleMetric, overall: number, c?: Record<string, number>): number | null {
+  const r1 = (x: number) => Math.round(x * 10) / 10;
+  switch (metric) {
+    case 'composition': return c ? c.composition : null;
+    case 'vibe': return c ? r1(0.5 * c.moment + 0.25 * c.light + 0.25 * c.color) : null;
+    case 'creativity': return c ? c.creativity : null;
+    case 'roast': return r1(10 - overall + 1); // more flaws = higher roast-worthiness
+    default: return null;
+  }
+}
+export const ROUND_LABEL: Record<BattleMetric, string> = { composition: 'Composition', vibe: 'Vibe', creativity: 'Creativity', roast: 'Roast-worthiness', goofy: 'Goofiness' };

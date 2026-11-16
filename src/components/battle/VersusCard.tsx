@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { BattleVerdict, BattleMetric, MatchMode } from '@/types';
 import { RoundResult } from '@/lib/storage';
+import { roundScore, ROUND_LABEL } from '@/lib/judging';
 import { METRIC_LABELS, SKILL_LABELS, StatsDeltaChip, btnPrimary, btnSecondary, eyebrow, Logo, BackButton } from '@/components/ui/kit';
 
 interface Action {
@@ -47,7 +48,6 @@ export default function VersusCard({
   const isCompare = mode === 'compare';
   const scoreA = scores?.A, scoreB = scores?.B;
   const ready = scoreA !== undefined && scoreB !== undefined;
-  const winnerScore = verdict.winner === 'A' ? scoreA : scoreB, loserScore = verdict.winner === 'A' ? scoreB : scoreA;
   // Breakdown: the same six criteria as roasts when scored, else the judge's five skills
   const rows: Array<[string, number, number]> = criteria?.A && criteria?.B
     ? Object.keys(criteria.A).map(k => [k, criteria.A![k], criteria.B![k] ?? 0])
@@ -86,20 +86,35 @@ export default function VersusCard({
         })}
       </div>
 
-      {/* X vs Y: both overall scores up front, the breakdown stays behind the tap */}
-      {scores !== null && <><div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 -mt-1" aria-label={ready ? `${labelA} ${scoreA!.toFixed(1)}, ${labelB} ${scoreB!.toFixed(1)}` : "Scoring both photos"}>
-        {(['A', 'B'] as const).map((slot, i) => {
-          const sc = slot === 'A' ? scoreA : scoreB; const won = verdict.winner === slot;
-          return <div key={`${slot}${sc ?? ''}`} className={`flex items-baseline gap-1 ${i ? 'justify-end col-start-3' : ''} ${sc !== undefined ? 'pop-in' : ''}`} style={{ animationDelay: `${i * 120}ms` }}>
-            <span className={`font-body font-black text-[34px] leading-none tabular-nums tracking-tight ${sc === undefined ? 'text-ink/20 animate-pulse' : won ? 'text-blast' : 'text-ink/45'}`}>{sc === undefined ? '–.–' : sc.toFixed(1)}</span>
-            <span className="font-body font-bold text-xs text-ink/40">/10</span>
-          </div>;
-        })}
-        <span className="col-start-2 row-start-1 font-body font-black text-[11px] tracking-[0.12em] uppercase text-ink/40">vs</span>
-      </div>
-      <p className="font-body text-[11px] text-ink/45 text-center -mt-2" role="status">
-        {!ready ? 'Scoring both photos…' : `Overall photo score${!isCompare && winnerScore! < loserScore! ? ` · won on ${METRIC_LABELS[metric]}, not overall score` : ''}`}
-      </p></>}
+      {/* X vs Y: the round's score big (it decides the winner), the overall photo score small under it */}
+      {scores !== null && (() => {
+        const big = (slot: 'A' | 'B') => { const o = slot === 'A' ? scoreA : scoreB; if (o === undefined) return undefined; return isCompare ? o : roundScore(metric, o, slot === 'A' ? criteria?.A : criteria?.B) ?? o; };
+        const roundLabel = isCompare ? 'Overall' : metric === 'goofy' ? 'Overall' : ROUND_LABEL[metric];
+        return <>
+          <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-3 -mt-1" aria-label={ready ? `${roundLabel}: ${labelA} ${big('A')}, ${labelB} ${big('B')}` : 'Scoring both photos'}>
+            {(['A', 'B'] as const).map((slot, i) => {
+              const b = big(slot), o = slot === 'A' ? scoreA : scoreB, won = verdict.winner === slot;
+              return <div key={`${slot}${b ?? ''}`} className={`flex flex-col ${i ? 'items-end col-start-3' : 'items-start'} ${b !== undefined ? 'pop-in' : ''}`} style={{ animationDelay: `${i * 120}ms` }}>
+                <span className="flex items-baseline gap-1">
+                  <span className={`font-body font-black text-[38px] leading-none tabular-nums tracking-tight ${b === undefined ? 'text-ink/20 animate-pulse' : won ? 'text-blast' : 'text-ink/45'}`}>{b === undefined ? '–.–' : b.toFixed(1)}</span>
+                  <span className="font-body font-bold text-xs text-ink/40">/10</span>
+                </span>
+                {!isCompare && metric !== 'goofy' && o !== undefined && <span className="font-body text-[12px] text-ink/55 mt-1">Overall <b className="tabular-nums">{o.toFixed(1)}</b></span>}
+              </div>;
+            })}
+            <span className="col-start-2 row-start-1 flex flex-col items-center pt-2">
+              <span className="font-body font-black text-[11px] tracking-[0.12em] uppercase text-blast">{roundLabel}</span>
+              <span className="font-body font-black text-[10px] tracking-[0.12em] uppercase text-ink/35">vs</span>
+            </span>
+          </div>
+          <p className="font-body text-[11px] text-ink/50 text-center -mt-1.5" role="status">
+            {!ready ? 'Scoring both photos…'
+              : isCompare ? 'Overall photo score'
+              : metric === 'goofy' ? 'Overall photo score · goofiness is judged by eye'
+              : `Big: ${ROUND_LABEL[metric]} score, which decides this round · small: overall photo score`}
+          </p>
+        </>;
+      })()}
 
       <div className="py-2.5 text-center border-y-2 border-dotted border-ink/35">
         {kicker && <p className={`${eyebrow} text-blast mb-0.5`}>{kicker}</p>}

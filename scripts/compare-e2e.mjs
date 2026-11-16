@@ -3,7 +3,7 @@ import fs from 'node:fs';
 const [a, bshot] = process.argv.slice(2); const out = `${process.cwd()}/reports/compare-e2e/`; fs.mkdirSync(out, { recursive: true });
 const exe = ['/Applications/Brave Browser.app/Contents/MacOS/Brave Browser', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => fs.existsSync(p));
 const br = await chromium.launch({ executablePath: exe, headless: true });
-const pg = await (await br.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })).newPage();
+const pg = await (await (async c => { await c.addInitScript(() => { try { localStorage.setItem('unsuck_internal', '1'); } catch {} }); return c; })(await br.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 }))).newPage();
 const errs = []; pg.on('pageerror', e => errs.push(String(e)));
 await pg.goto('http://localhost:3000/welcome'); await pg.evaluate(() => localStorage.setItem('unsuck_intro_seen', '1')); await pg.goto('http://localhost:3000/'); await pg.setInputFiles('input[type=file]', a); await pg.waitForSelector('text=Nice. Now what?');
 const knob = pg.locator('button[aria-label="Swipe to compare"]'); const kb = await knob.boundingBox(); const tr = await knob.locator('..').boundingBox();
