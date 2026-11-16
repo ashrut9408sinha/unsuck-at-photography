@@ -3,6 +3,10 @@ import { upstash } from '@/evals/prod';
 import { EVENTS, EventName, FUNNEL, istDay } from '@/lib/events';
 
 const DAY = 864e5;
+
+// Known test devices that were counted before test browsers were excluded (Claude's automated runs on Nov 17:
+// 5 battle runs × 3 browsers, 3 compares, 1 failed battle run, 1 debug browser). Subtracted from user counts and labelled.
+const TEST_DEVICES: Record<string, number> = { '2026-11-17': 21 };
 let cache: { at: number; data: unknown } | null = null;
 const CACHE_MS = 10 * 60e3; // keep Upstash's free command budget: ~100 commands per refresh, at most every 10 min
 
@@ -29,8 +33,12 @@ export async function productAnalytics(spend30Inr: number, photos: { day: string
   const users30 = new Map(evs.map(e => [e, new Set((res[k++] as string[]) ?? [])]));
 
   const union = (ds: string[]) => { const s = new Set<string>(); ds.forEach(d => dau.get(d)?.forEach(x => s.add(x))); return s; };
-  const DAU = dau.get(days[0])!.size, WAU = union(last7).size, MAU = union(last30).size;
-  const newToday = [...first.values()].filter(d => d === days[0]).length;
+  const minus = (ds: string[]) => ds.reduce((n, d) => n + (TEST_DEVICES[d] ?? 0), 0);
+  const clamp0 = (n: number) => Math.max(0, n);
+  const DAU = clamp0(dau.get(days[0])!.size - minus([days[0]])), WAU = clamp0(union(last7).size - minus(last7)), MAU = clamp0(union(last30).size - minus(last30));
+  const newToday = clamp0([...first.values()].filter(d => d === days[0]).length - minus([days[0]]));
+  const allEver = clamp0(first.size - Object.values(TEST_DEVICES).reduce((a, b) => a + b, 0));
+  const testNote = Object.entries(TEST_DEVICES).filter(([d]) => last30.includes(d)).map(([d, n]) => `~${n} test devices on ${d.slice(5)}`).join(', ');
 
   // Retention cohorts: devices first seen on day d, active again on d+1 / d+7 / d+30
   const after = (d: string, n: number) => istDay(Date.parse(d + 'T00:00:00+05:30') + n * DAY);
@@ -56,13 +64,13 @@ export async function productAnalytics(spend30Inr: number, photos: { day: string
     kpis: [
       { label: 'Active today (DAU)', value: DAU }, { label: 'Active this week (WAU)', value: WAU }, { label: 'Active this month (MAU)', value: MAU },
       { label: 'Stickiness (DAU / MAU)', value: MAU ? `${Math.round((DAU / MAU) * 100)}%` : '—' },
-      { label: 'New users today', value: newToday }, { label: 'All users ever', value: first.size },
+      { label: 'New users today', value: newToday }, { label: 'All users ever', value: allEver },
       { label: 'D1 / D7 retention (avg)', value: `${avg(cohorts.map(c => c.d1)) ?? '—'}% / ${avg(cohorts.map(c => c.d7)) ?? '—'}%` },
       { label: 'Gemini cost per active user (30 d)', value: MAU ? `₹${(spend30Inr / MAU).toFixed(2)}` : '—' },
     ],
-    dauSeries: days.slice(0, 14).reverse().map(d => ({ day: d.slice(5), users: dau.get(d)?.size ?? 0, photos: photos.find(p => p.day === d)?.n ?? 0 })),
+    dauSeries: days.slice(0, 14).reverse().map(d => ({ day: d.slice(5), users: clamp0((dau.get(d)?.size ?? 0) - (TEST_DEVICES[d] ?? 0)), photos: photos.find(p => p.day === d)?.n ?? 0 })),
     cohorts, funnel, features,
-    notes: 'Anonymous device ids (random, no personal data). Production traffic only. A device that clears its storage counts as a new user.',
+    notes: `Anonymous device ids (random, no personal data). Production traffic only; test browsers and ?internal=1 devices excluded${testNote ? `; user counts exclude ${testNote} (funnel and features for that day still include them)` : ''}. One person on two browsers (e.g. WhatsApp's and Safari) counts twice.`,
   };
   cache = { at: Date.now(), data };
   return { ...data, cachedMinAgo: 0 };

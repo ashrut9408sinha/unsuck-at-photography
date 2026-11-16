@@ -19,6 +19,9 @@ export async function POST(req: NextRequest) {
     if (typeof d !== 'string' || !/^[0-9a-f-]{36}$/i.test(d) || typeof e !== 'string' || !(e in EVENTS)) return new NextResponse(null, { status: 204 });
     const env = process.env.VERCEL_ENV || 'local';
     if (env !== 'production') return new NextResponse(null, { status: 204 }); // only real traffic counts
+    // Automated browsers (tests, bots) never count
+    const ua = req.headers.get('user-agent') || '';
+    if (/HeadlessChrome|Playwright|puppeteer|bot|crawler|spider/i.test(ua)) return new NextResponse(null, { status: 204 });
     const r = redis(); if (!r) return new NextResponse(null, { status: 204 });
     if (!(await rateLimit(req, 'events')).ok) return new NextResponse(null, { status: 204 });
     const day = istDay();
@@ -26,6 +29,7 @@ export async function POST(req: NextRequest) {
     await r.multi()
       .sadd(`a:dau:${day}`, d).expire(`a:dau:${day}`, TTL)
       .hsetnx('a:first', d, day)
+      .hsetnx('a:platform', d, /iPhone|iPad/.test(ua) ? 'iphone' : /Android/.test(ua) ? 'android' : /Mac|Windows|Linux/.test(ua) ? 'desktop' : 'other')
       .hincrby(`a:ev:${day}`, e, 1).expire(`a:ev:${day}`, TTL)
       .sadd(`a:eu:${day}:${e}`, d).expire(`a:eu:${day}:${e}`, TTL)
       .exec();
