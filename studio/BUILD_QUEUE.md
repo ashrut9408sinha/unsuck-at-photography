@@ -5,5 +5,5 @@ Written by Studio. Implement each item, then mark it built in studio/instruction
 ## Instructions (0)
 _none_
 
-## Draft edits that need code (1)
-- `f_judge` removed: "Judge" → null
+## Draft edits that need code (0)
+_none_

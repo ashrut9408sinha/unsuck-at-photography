@@ -3,6 +3,7 @@ import { Zilla_Slab, Archivo } from 'next/font/google';
 import { Analytics } from '@vercel/analytics/react';
 import { AnalysisProvider } from '@/context/AnalysisContext';
 import TapFeedback from '@/components/ui/TapFeedback';
+import PreviewReset from '@/components/ui/PreviewReset';
 import './globals.css';
 
 const zillaSlab = Zilla_Slab({
@@ -47,6 +48,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </main>
         </AnalysisProvider>
         <TapFeedback />
+        <PreviewReset />
         <Analytics />
       </body>
     </html>

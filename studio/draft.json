@@ -10,48 +10,142 @@
  "flows": [
   {
    "id": "first_time",
+   "title": "First time",
+   "purpose": "A new visitor sees the Judge on real, good photos, then adds their own shot.",
+   "drivesApp": false,
+   "nodes": [
+    {
+     "id": "ft_start",
+     "type": "start",
+     "title": "Opens unsuck for the first time",
+     "desc": "No unsuck data on this device"
+    },
+    {
+     "id": "ft_welcome",
+     "type": "screen",
+     "title": "Welcome",
+     "desc": "\"Every photo can suck less.\" Ashrut’s note: four favourite shots, judged anyway",
+     "shows": "Skip (top right), Add your first shot (pinned)",
+     "route": "/welcome",
+     "wired": true
+    },
+    {
+     "id": "ft_shots",
+     "type": "screen",
+     "title": "Four judged shots",
+     "desc": "Scroll: each photo settles in, score pops, roast line blurs in word by word",
+     "shows": "What would make it better, camera-move diagram, Frame it better",
+     "route": "/welcome",
+     "wired": true
+    },
+    {
+     "id": "ft_turn",
+     "type": "screen",
+     "title": "Your turn",
+     "desc": "Battle, compare or roast, one line",
+     "shows": "Add your first shot",
+     "route": "/welcome",
+     "wired": true
+    },
+    {
+     "id": "ft_home",
+     "type": "screen",
+     "title": "Home",
+     "desc": "Add your shot circle, your score chip, Your battles",
+     "route": "/",
+     "wired": true
+    },
+    {
+     "id": "ft_end",
+     "type": "end",
+     "title": "Adds a first shot",
+     "desc": "Continues in Battle, Compare or Roast"
+    }
+   ],
+   "edges": [
+    {
+     "id": "ft_start->ft_welcome",
+     "from": "ft_start",
+     "to": "ft_welcome"
+    },
+    {
+     "id": "ft_welcome->ft_shots",
+     "from": "ft_welcome",
+     "to": "ft_shots",
+     "label": "scroll"
+    },
+    {
+     "id": "ft_shots->ft_turn",
+     "from": "ft_shots",
+     "to": "ft_turn"
+    },
+    {
+     "id": "ft_turn->ft_home",
+     "from": "ft_turn",
+     "to": "ft_home",
+     "label": "add your first shot"
+    },
+    {
+     "id": "ft_welcome->ft_home",
+     "from": "ft_welcome",
+     "to": "ft_home",
+     "label": "skip"
+    },
+    {
+     "id": "ft_home->ft_end",
+     "from": "ft_home",
+     "to": "ft_end"
+    }
+   ]
+  },
+  {
+   "id": "battle",
    "title": "Battle (main loop)",
-   "purpose": "Photo first, mode second: add a shot, challenge a friend, share the verdict.",
+   "purpose": "Photo first, mode second. One swipe sends the challenge.",
    "drivesApp": false,
    "nodes": [
     {
      "id": "b_start",
      "type": "start",
      "title": "Opens unsuck",
-     "desc": ""
+     "desc": "Returning visitor"
     },
     {
      "id": "b_home",
      "type": "screen",
      "title": "Home",
-     "desc": "One \"Add your shot\" circle, plus Your battles",
-     "shows": "Headline \"Let’s see who sucks more\", results in and ones still waiting"
+     "desc": "Add your shot circle; top-right score chip (score + improvement); Your battles",
+     "route": "/",
+     "wired": true
     },
     {
      "id": "b_pick",
      "type": "screen",
-     "title": "Shot added: now what?",
-     "desc": "Sheet over the photo",
-     "shows": "Judged on ▾ and As [name] chips; Challenge a friend, Compare, Just roast it"
+     "title": "Nice. Now what?",
+     "desc": "Photo with Change; Judged on ▾ and As [name] chips",
+     "shows": "Swipe to challenge · Swipe to compare · Swipe to roast",
+     "route": "/",
+     "wired": true
     },
     {
      "id": "b_mode",
      "type": "decision",
-     "title": "Which mode?",
+     "title": "Which swipe?",
      "desc": ""
     },
     {
      "id": "b_create",
      "type": "system",
-     "title": "Create battle",
-     "desc": "POST /api/battle create: photo + name + metric stored in Redis for 30 days"
+     "title": "Challenge sent",
+     "desc": "The phone makes the battle id, so one swipe opens the share sheet and copies the link; the battle saves in the background"
     },
     {
      "id": "b_send",
      "type": "screen",
      "title": "Now send it",
-     "desc": "Your shot vs ?; one Send button (share sheet)",
-     "shows": "\"While you wait: get this shot roasted\"; stays on Home until they play"
+     "desc": "Your shot vs \"Waiting for their shot\" (breathing viewfinder)",
+     "shows": "Send to another; While you wait: roast it",
+     "wired": true
     },
     {
      "id": "b_wait",
@@ -63,11 +157,12 @@
      "id": "b_verdict",
      "type": "screen",
      "title": "Battle verdict",
-     "desc": "Winner, one-line reason, stats chip",
-     "shows": "Breakdown behind a tap; Share result (main), Rematch"
+     "desc": "You win / Riya wins, one reason with both names, stats chip",
+     "shows": "See the breakdown; Share result; Rematch",
+     "wired": true
     },
     {
-     "id": "b_share",
+     "id": "b_end",
      "type": "end",
      "title": "Shares the result",
      "desc": ""
@@ -82,7 +177,8 @@
     {
      "id": "b_home->b_pick",
      "from": "b_home",
-     "to": "b_pick"
+     "to": "b_pick",
+     "label": "adds a shot"
     },
     {
      "id": "b_pick->b_mode",
@@ -118,9 +214,9 @@
      "label": "not yet"
     },
     {
-     "id": "b_verdict->b_share",
+     "id": "b_verdict->b_end",
      "from": "b_verdict",
-     "to": "b_share"
+     "to": "b_end"
     }
    ]
   },
@@ -140,8 +236,17 @@
      "id": "f_view",
      "type": "screen",
      "title": "Friend view",
-     "desc": "\"Ashrut thinks this beats yours.\"",
-     "shows": "Challenger’s photo, name field, Add your shot"
+     "desc": "\"Ashrut thinks this beats yours.\" + his photo",
+     "shows": "Your name, Add your shot",
+     "wired": true
+    },
+    {
+     "id": "f_judge",
+     "type": "screen",
+     "title": "The Judge is looking at both",
+     "desc": "Both photos side by side with the scan",
+     "shows": "~3 s on Flash",
+     "wired": true
     },
     {
      "id": "f_ok",
@@ -152,9 +257,10 @@
     {
      "id": "f_verdict",
      "type": "screen",
-     "title": "Battle verdict (as the friend)",
-     "desc": "You vs Ashrut; same verdict text for both players",
-     "shows": "Challenge them back"
+     "title": "Verdict (as the friend)",
+     "desc": "Riya: You vs Ashrut",
+     "shows": "Challenge Ashrut back",
+     "wired": true
     },
     {
      "id": "f_end",
@@ -170,6 +276,17 @@
      "to": "f_view"
     },
     {
+     "id": "f_view->f_judge",
+     "from": "f_view",
+     "to": "f_judge",
+     "label": "adds shot"
+    },
+    {
+     "id": "f_judge->f_ok",
+     "from": "f_judge",
+     "to": "f_ok"
+    },
+    {
      "id": "f_ok->f_verdict",
      "from": "f_ok",
      "to": "f_verdict",
@@ -179,51 +296,48 @@
      "id": "f_ok->f_view",
      "from": "f_ok",
      "to": "f_view",
-     "label": "error: retry, photo kept"
+     "label": "error: retry"
     },
     {
      "id": "f_verdict->f_end",
      "from": "f_verdict",
      "to": "f_end"
-    },
-    {
-     "id": "f_view->f_ok",
-     "from": "f_view",
-     "to": "f_ok"
     }
    ]
   },
   {
    "id": "compare",
    "title": "Compare two shots",
-   "purpose": "Pick which of your own shots to post. Nothing stored.",
+   "purpose": "Pick which of your own shots to post. Zero extra taps.",
    "drivesApp": false,
    "nodes": [
     {
      "id": "c_start",
      "type": "start",
-     "title": "From \"Now what?\"",
-     "desc": ""
+     "title": "Swipe to compare",
+     "desc": "From Now what?"
     },
     {
-     "id": "c_add",
-     "type": "screen",
-     "title": "Add shot 2",
-     "desc": "Which one sucks less?",
-     "shows": "Shot 1 VS shot 2, Judged on chip"
+     "id": "c_picker",
+     "type": "system",
+     "title": "Photo picker opens at once",
+     "desc": "The swipe is the consent; no second + to find"
     },
     {
      "id": "c_judge",
-     "type": "system",
-     "title": "Judge",
-     "desc": "POST /api/battle compare: Flash, ~2.7 s"
+     "type": "screen",
+     "title": "The Judge is comparing",
+     "desc": "Both shots scanning side by side",
+     "shows": "~3 s",
+     "wired": true
     },
     {
      "id": "c_verdict",
      "type": "screen",
      "title": "Compare verdict",
      "desc": "Post this one + why + fix for the other",
-     "shows": "Battle a friend with the winner (main), Compare again"
+     "shows": "Battle a friend with the winner; Compare again (opens the picker)",
+     "wired": true
     },
     {
      "id": "c_end",
@@ -234,14 +348,15 @@
    ],
    "edges": [
     {
-     "id": "c_start->c_add",
+     "id": "c_start->c_picker",
      "from": "c_start",
-     "to": "c_add"
+     "to": "c_picker"
     },
     {
-     "id": "c_add->c_judge",
-     "from": "c_add",
-     "to": "c_judge"
+     "id": "c_picker->c_judge",
+     "from": "c_picker",
+     "to": "c_judge",
+     "label": "picks shot 2"
     },
     {
      "id": "c_judge->c_verdict",
@@ -258,33 +373,48 @@
   {
    "id": "roast",
    "title": "Roast one shot",
-   "purpose": "One card: score, one roast line, the top fix. Target: answer in ~5 s.",
+   "purpose": "One sequence so the wait never feels blank. Line in ~3 s, score ~10 s.",
    "drivesApp": false,
    "nodes": [
     {
      "id": "r_start",
      "type": "start",
-     "title": "\"Just roast it\" or \"While you wait\"",
-     "desc": ""
+     "title": "Swipe to roast",
+     "desc": "Or \"While you wait\" on Now send it"
     },
     {
-     "id": "r_wait",
+     "id": "r_look",
      "type": "screen",
-     "title": "Judge is looking",
-     "desc": "The wait the latency plans attack (today 8 s+ locally, 30–40 s in production)"
+     "title": "The Judge is looking",
+     "desc": "Photo full height, light sweeps over it",
+     "route": "/roast?demo=1",
+     "wired": true
     },
     {
-     "id": "r_critique",
-     "type": "system",
-     "title": "Critique",
-     "desc": "POST /api/analyze: 3.1 Pro, thinking low, 1024 px"
+     "id": "r_line",
+     "type": "screen",
+     "title": "Roast line writes itself",
+     "desc": "Words blur in one by one over the photo (fast model, ~2 s)",
+     "route": "/roast?demo=1",
+     "wired": true
+    },
+    {
+     "id": "r_lift",
+     "type": "screen",
+     "title": "Score calculating + question",
+     "desc": "Photo glides up; ? box; optional tap question with Skip",
+     "shows": "Answer can move the score ±1 with a reason",
+     "route": "/roast?demo=1",
+     "wired": true
     },
     {
      "id": "r_card",
      "type": "screen",
      "title": "Roast card",
-     "desc": "Whole-number score, roast line, top fix",
-     "shows": "Judge: Friend/Editor chip (re-roasts once, cached); more fixes behind a tap"
+     "desc": "Score badge, roast line, Fix this first",
+     "shows": "Camera-move diagram, Frame it better, Judge voice, Challenge a friend with it",
+     "route": "/roast?demo=1",
+     "wired": true
     },
     {
      "id": "r_end",
@@ -295,19 +425,25 @@
    ],
    "edges": [
     {
-     "id": "r_start->r_wait",
+     "id": "r_start->r_look",
      "from": "r_start",
-     "to": "r_wait"
+     "to": "r_look"
     },
     {
-     "id": "r_wait->r_critique",
-     "from": "r_wait",
-     "to": "r_critique"
+     "id": "r_look->r_line",
+     "from": "r_look",
+     "to": "r_line"
     },
     {
-     "id": "r_critique->r_card",
-     "from": "r_critique",
-     "to": "r_card"
+     "id": "r_line->r_lift",
+     "from": "r_line",
+     "to": "r_lift"
+    },
+    {
+     "id": "r_lift->r_card",
+     "from": "r_lift",
+     "to": "r_card",
+     "label": "auto when ready"
     },
     {
      "id": "r_card->r_end",
@@ -325,15 +461,17 @@
     {
      "id": "y_start",
      "type": "start",
-     "title": "Taps You",
+     "title": "Taps the score chip",
      "desc": ""
     },
     {
      "id": "y_page",
      "type": "screen",
      "title": "You",
-     "desc": "Pentagon now vs when you started; homework 01–03",
-     "shows": "Play a round"
+     "desc": "Pentagon now vs when you started; homework",
+     "shows": "Play a round",
+     "route": "/stats",
+     "wired": true
     },
     {
      "id": "y_end",
@@ -366,7 +504,7 @@
   {
    "id": "live",
    "title": "The live path",
-   "hint": "what the user waits on: battles ~3 s, roast target ~5 s",
+   "hint": "what the user waits on: battle ~3 s, roast line ~3 s, score ~10 s",
    "live": true
   },
   {
@@ -395,18 +533,18 @@
    "status": "built"
   },
   {
-   "id": "s_battle",
+   "id": "s_welcome",
    "band": "surface",
-   "title": "Battle",
-   "desc": "Home → Now what? → Now send it → Verdict",
+   "title": "Welcome",
+   "desc": "First-visit one-pager, 4 frozen critiques",
    "status": "built",
    "phase": "v1"
   },
   {
-   "id": "s_friend",
+   "id": "s_battle",
    "band": "surface",
-   "title": "Friend view",
-   "desc": "Names the challenger; friend adds their shot",
+   "title": "Battle",
+   "desc": "Swipe to challenge → Now send it → verdict",
    "status": "built",
    "phase": "v1"
   },
@@ -414,23 +552,23 @@
    "id": "s_compare",
    "band": "surface",
    "title": "Compare",
-   "desc": "Two of your shots, one pick",
+   "desc": "Swipe → picker → verdict",
    "status": "built",
    "phase": "v1"
   },
   {
    "id": "s_roast",
    "band": "surface",
-   "title": "Roast card",
-   "desc": "One card, whole-number score",
-   "status": "not built",
+   "title": "Roast sequence + card",
+   "desc": "Line, score, move + framing diagrams",
+   "status": "built",
    "phase": "v1"
   },
   {
    "id": "s_you",
    "band": "surface",
    "title": "You",
-   "desc": "Pentagon + homework",
+   "desc": "Pentagon + homework (redesign pending)",
    "status": "not built",
    "phase": "v1"
   },
@@ -440,63 +578,39 @@
    "title": "Judge agent",
    "desc": "Battle and compare verdicts",
    "kind": "agent",
-   "model": "gemini-2.5-flash, thinking off",
-   "role": "Picks a winner on the chosen metric, one reason, a roast and a fix per photo, and absolute scores on the five skills.",
+   "model": "gemini-2.5-flash, thinking off (retires Dec 1)",
+   "role": "Picks a winner on the metric, one reason naming both players, a roast and fix per photo, five skill scores.",
    "pipeline": [
     {
      "name": "Resize",
      "kind": "code",
-     "does": "768 px JPEG in the browser"
+     "does": "768 px in the browser"
     },
     {
      "name": "Judge",
      "kind": "model",
-     "does": "Both photos in one call, JSON out, players named"
+     "does": "Both photos in one call, ~3 s, ≈ ₹0.3"
     },
     {
      "name": "Store",
      "kind": "code",
      "does": "Verdict saved on the battle in Redis"
     }
-   ],
-   "settings": {
-    "metric": {
-     "label": "Default metric",
-     "type": "choice",
-     "options": [
-      "composition",
-      "vibe",
-      "creativity",
-      "roast",
-      "goofy"
-     ],
-     "value": "goofy"
-    }
-   }
+   ]
   },
   {
-   "id": "critique",
+   "id": "roast_fast",
    "band": "live",
-   "title": "Critique agent",
-   "desc": "The roast",
+   "title": "Roast line agent",
+   "desc": "The funny line + 1–2 optional questions",
    "kind": "agent",
-   "model": "gemini-3.1-pro-preview, thinking low",
-   "role": "Reads one photo and writes the roast line, a score, fixes and skill scores.",
+   "model": "gemini-3.5-flash-lite",
+   "role": "Writes the one-sentence roast that types onto the photo, and questions whose answers could change the verdict.",
    "pipeline": [
     {
-     "name": "Resize + colours + EXIF",
-     "kind": "code",
-     "does": "1024 px in the browser"
-    },
-    {
-     "name": "Critique",
+     "name": "Line",
      "kind": "model",
-     "does": "Long JSON: description, composition, exposure, colour, 3 fixes, roast, score. ~8 s locally"
-    },
-    {
-     "name": "Show",
-     "kind": "code",
-     "does": "Card opens when photo 1 is done"
+     "does": "~2 s, ≈ ₹0.05; also re-run for the Editor voice"
     }
    ],
    "settings": {
@@ -512,39 +626,63 @@
    }
   },
   {
+   "id": "roast_deep",
+   "band": "live",
+   "title": "Critique agent",
+   "desc": "Score, 3 fixes, skills, camera move, framing",
+   "kind": "agent",
+   "model": "gemini-4-argon, thinking low",
+   "role": "Absolute score, fixes naming visible elements, five skills for the pentagon, a ~30-token camera move and a crop + framing technique for the diagrams.",
+   "pipeline": [
+    {
+     "name": "Critique",
+     "kind": "model",
+     "does": "Runs in parallel with the line, ~7–10 s, ≈ ₹0.49 (≈ ₹0.98 from Dec 1)"
+    },
+    {
+     "name": "Diagrams",
+     "kind": "code",
+     "does": "Move + frame drawn on the user’s own photo, no image generation"
+    }
+   ]
+  },
+  {
+   "id": "roast_adjust",
+   "band": "live",
+   "title": "Re-score",
+   "desc": "Folds the user’s answer into the score",
+   "kind": "agent",
+   "model": "gemini-3.5-flash-lite, text only",
+   "role": "Moves the score at most ±1 with a one-line reason.",
+   "pipeline": [
+    {
+     "name": "Adjust",
+     "kind": "model",
+     "does": "~1 s, ≈ ₹0.02"
+    }
+   ]
+  },
+  {
    "id": "api",
    "band": "live",
    "title": "Next.js API on Vercel",
-   "desc": "/api/battle, /api/analyze, /api/patterns, /api/triage",
-   "status": "built",
-   "x": 490,
-   "y": 48
-  },
-  {
-   "id": "patterns",
-   "band": "background",
-   "title": "Summary agent",
-   "desc": "Multi-photo summary for the old roast flow",
-   "kind": "agent",
-   "model": "gemini-2.5-flash",
+   "desc": "/api/battle, /api/roast (+ old /api/analyze for /roast/classic)",
    "status": "built"
   },
   {
-   "id": "triage",
+   "id": "evals",
    "band": "background",
-   "title": "Clarifying questions",
-   "desc": "Off the default path in the redesign",
+   "title": "Eval agent (planned)",
+   "desc": "Independent: writes photo-taste evals, tests the critique weekly within ₹10",
    "kind": "agent",
-   "model": "gemini-2.5-flash",
-   "status": "built",
-   "x": 239,
-   "y": 59
+   "status": "not built",
+   "phase": "v2"
   },
   {
    "id": "analytics",
    "band": "background",
    "title": "Admin stats",
-   "desc": "Counters per photo and error; failures swallowed",
+   "desc": "Counts per photo and error",
    "status": "built"
   },
   {
@@ -563,27 +701,27 @@
    "id": "d_me",
    "band": "memory",
    "title": "You (device)",
-   "desc": "unsuck_name, unsuck_battles (your role in each battle)"
+   "desc": "unsuck_name, unsuck_battles, unsuck_intro_seen"
   },
   {
    "id": "c_gemini",
    "band": "outside",
    "title": "Gemini API",
-   "desc": "AI Studio prepay: credits depleted, every model returns 402",
-   "status": "needs you"
+   "desc": "AI Studio prepaid credits: ₹1,000 added Nov 17",
+   "status": "real"
   },
   {
    "id": "c_vercel",
    "band": "outside",
    "title": "Vercel",
-   "desc": "Prod still has CRITIQUE_MODEL=gemini-2.5-flash override",
+   "desc": "Remove CRITIQUE_MODEL + dead REDIS_URL, then vercel --prod",
    "status": "needs you"
   },
   {
    "id": "c_redis",
    "band": "outside",
    "title": "Production Redis",
-   "desc": "Deleted; battles break in production until a new one exists",
+   "desc": "Create Upstash (free) in Vercel Storage",
    "status": "needs you"
   },
   {
@@ -596,132 +734,189 @@
  ],
  "edges": [
   {
+   "id": "app->api",
    "from": "app",
    "to": "api",
    "label": "photo",
-   "live": true,
-   "id": "app->api"
+   "live": true
   },
   {
+   "id": "api->judge",
    "from": "api",
    "to": "judge",
    "label": "2 photos",
-   "live": true,
-   "id": "api->judge"
+   "live": true
   },
   {
+   "id": "api->roast_fast",
    "from": "api",
-   "to": "critique",
+   "to": "roast_fast",
    "label": "1 photo",
-   "live": true,
-   "id": "api->critique"
+   "live": true
   },
   {
+   "id": "api->roast_deep",
+   "from": "api",
+   "to": "roast_deep",
+   "label": "1 photo",
+   "live": true
+  },
+  {
+   "id": "roast_deep->roast_adjust",
+   "from": "roast_deep",
+   "to": "roast_adjust",
+   "label": "answers",
+   "live": true
+  },
+  {
+   "id": "judge->c_gemini",
    "from": "judge",
    "to": "c_gemini",
-   "live": true,
-   "id": "judge->c_gemini"
+   "live": true
   },
   {
-   "from": "critique",
+   "id": "roast_fast->c_gemini",
+   "from": "roast_fast",
    "to": "c_gemini",
-   "live": true,
-   "id": "critique->c_gemini"
+   "live": true
   },
   {
+   "id": "roast_deep->c_gemini",
+   "from": "roast_deep",
+   "to": "c_gemini",
+   "live": true
+  },
+  {
+   "id": "api->d_battles",
    "from": "api",
    "to": "d_battles",
    "label": "battle",
-   "id": "api->d_battles"
+   "live": false
   },
   {
+   "id": "app->d_profile",
    "from": "app",
    "to": "d_profile",
    "label": "every round",
-   "id": "app->d_profile"
+   "live": false
   },
   {
+   "id": "app->d_me",
    "from": "app",
    "to": "d_me",
-   "id": "app->d_me"
+   "live": false
   },
   {
+   "id": "api->analytics",
    "from": "api",
    "to": "analytics",
-   "id": "api->analytics"
+   "live": false
   },
   {
+   "id": "d_battles->c_redis",
    "from": "d_battles",
    "to": "c_redis",
-   "id": "d_battles->c_redis"
+   "live": false
   },
   {
+   "id": "api->c_vercel",
    "from": "api",
    "to": "c_vercel",
-   "id": "api->c_vercel"
+   "live": false
+  },
+  {
+   "id": "evals->roast_deep",
+   "from": "evals",
+   "to": "roast_deep",
+   "label": "tests",
+   "live": false
   }
  ],
  "proposals": [],
  "features": [
   {
-   "title": "Photo-first home",
+   "title": "Welcome one-pager (first visit)",
+   "phase": "v1",
+   "status": "built",
+   "node": "s_welcome"
+  },
+  {
+   "title": "Swipe to challenge (share + copy in one swipe)",
    "phase": "v1",
    "status": "built",
    "node": "s_battle"
   },
   {
-   "title": "Battle with names (You vs Riya)",
+   "title": "Battles with names (You vs Riya)",
    "phase": "v1",
    "status": "built",
    "node": "judge"
   },
   {
-   "title": "Your battles on Home",
-   "phase": "v1",
-   "status": "built",
-   "node": "s_battle"
-  },
-  {
-   "title": "Share result",
-   "phase": "v1",
-   "status": "built",
-   "node": "s_battle"
-  },
-  {
-   "title": "Compare → battle with the winner",
+   "title": "Swipe to compare opens the picker",
    "phase": "v1",
    "status": "built",
    "node": "s_compare"
   },
   {
-   "title": "Roast card (one result)",
+   "title": "Roast sequence (line ~3 s, score ~10 s)",
    "phase": "v1",
-   "status": "not built",
+   "status": "built",
    "node": "s_roast"
   },
   {
-   "title": "Roast in ~5 s",
+   "title": "Camera-move + framing diagrams",
    "phase": "v1",
-   "status": "not built",
-   "node": "critique"
+   "status": "built",
+   "node": "roast_deep"
   },
   {
-   "title": "You page",
+   "title": "Score chip on home",
+   "phase": "v1",
+   "status": "built",
+   "node": "s_you"
+  },
+  {
+   "title": "You page redesign",
    "phase": "v1",
    "status": "not built",
    "node": "s_you"
+  },
+  {
+   "title": "Roast your shot while waiting for a friend",
+   "phase": "v1",
+   "status": "not built",
+   "node": "s_battle"
+  },
+  {
+   "title": "Move the Judge off 2.5 Flash before Dec 1",
+   "phase": "v1",
+   "status": "not built",
+   "node": "judge"
+  },
+  {
+   "title": "Simpler swipes (fewer tracks)",
+   "phase": "v2",
+   "status": "not built",
+   "node": "s_battle"
+  },
+  {
+   "title": "Gallery scan: overall aesthetic score",
+   "phase": "v2",
+   "status": "not built",
+   "node": "roast_deep"
+  },
+  {
+   "title": "Eval agent (₹10/run, weekly)",
+   "phase": "v2",
+   "status": "not built",
+   "node": "evals"
   },
   {
    "title": "Retention tracker (anonymous D1/D7/D30)",
    "phase": "v2",
    "status": "not built",
    "node": "analytics"
-  },
-  {
-   "title": "Streaming verdicts",
-   "phase": "later",
-   "status": "not built",
-   "node": "judge"
   }
  ]
 }

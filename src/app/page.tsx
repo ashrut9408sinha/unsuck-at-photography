@@ -1,11 +1,11 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useAnalysis } from '@/context/AnalysisContext';
 import VersusCard from '@/components/battle/VersusCard';
 import YourBattles from '@/components/battle/YourBattles';
+import StatsChip from '@/components/summary/StatsChip';
 import { BackButton, Logo, MetricPill, METRIC_LABELS } from '@/components/ui/kit';
 import SwipeAction from '@/components/ui/SwipeAction';
 import ScanOverlay from '@/components/roast/ScanOverlay';
@@ -378,12 +378,7 @@ export default function HomePage() {
     <div className="min-h-dvh flex flex-col px-5 py-5">
       <div className="flex items-center justify-between mb-7">
         <Logo />
-        <Link
-          href="/stats"
-          className="h-8 px-3.5 rounded-full border-2 border-ink/30 flex items-center font-body font-black text-[10px] tracking-[0.1em] uppercase text-ink/70 touch-manipulation active:bg-ink/5"
-        >
-          You
-        </Link>
+        <StatsChip />
       </div>
 
       <h1 className="font-body font-black leading-none tracking-tight mb-8" style={{ fontSize: 'clamp(36px, 11vw, 44px)' }}>
@@ -394,7 +389,7 @@ export default function HomePage() {
         <PhotoInput
           label="Add your shot"
           onPick={pickFirst}
-          className="w-60 h-60 rounded-full bg-ink text-panel flex flex-col items-center justify-center gap-2.5"
+          className="no-press w-60 h-60 rounded-full bg-ink text-panel flex flex-col items-center justify-center gap-2.5"
         >
           <span className="font-body font-black text-[64px] leading-[0.8]" aria-hidden="true">＋</span>
           <span className="font-body font-black text-xs tracking-[0.12em]">ADD YOUR SHOT</span>

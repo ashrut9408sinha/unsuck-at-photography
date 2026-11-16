@@ -102,7 +102,7 @@ body {
 
 /* Tactile presses: squish on press, spring back on release */
 button, a, label, [data-press] { transition: transform .5s var(--spring-pop), opacity .2s; }
-button:not(:disabled):active, a:active, label:active, [data-press]:active { transform: scale(.96); transition-duration: .08s; }
+button:not(:disabled):active, a:active, label:not(.no-press):active, [data-press]:active { transform: scale(.96); transition-duration: .08s; }
 @keyframes tapBounce { 0% { transform: translateY(0) scale(1); } 25% { transform: translateY(3px) scale(.97); } 55% { transform: translateY(-7px) scale(1.01); } 80% { transform: translateY(2px); } 100% { transform: none; } }
 .tap-bounce { animation: tapBounce .55s var(--spring-soft); }
 
