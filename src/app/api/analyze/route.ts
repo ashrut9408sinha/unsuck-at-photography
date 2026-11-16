@@ -4,6 +4,8 @@ import { trackPhoto, trackError } from '@/lib/analytics';
 import { ExifData, ColorInfo, Intent, PersonaId } from '@/types';
 
 export async function POST(request: NextRequest) {
+  // The old multi-photo flow is retired: closed in production so it can't be used to spend Gemini credit
+  if (process.env.VERCEL_ENV === 'production') return Response.json({ error: 'Gone' }, { status: 410 });
   let sessionId = 'unknown';
   try {
     const body = await request.json();

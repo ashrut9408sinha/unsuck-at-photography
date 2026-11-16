@@ -42,6 +42,10 @@ export default function VersusCard({
 }: VersusCardProps) {
   const [open, setOpen] = useState(false);
   const isCompare = mode === 'compare';
+  // Overall photo score per side = average of the five skills the Judge scores in every battle
+  const overall = (i: 0 | 1) => Math.round((DIMS.reduce((sum, d) => sum + (verdict.microScores[d]?.[i] ?? 5), 0) / DIMS.length) * 10) / 10;
+  const [scoreA, scoreB] = [overall(0), overall(1)];
+  const winnerScore = verdict.winner === 'A' ? scoreA : scoreB, loserScore = verdict.winner === 'A' ? scoreB : scoreA;
 
   const sides = [
     { slot: 'A' as const, url: photoAUrl, label: labelA, roast: verdict.roastA },
@@ -75,6 +79,21 @@ export default function VersusCard({
           );
         })}
       </div>
+
+      {/* X vs Y: both overall scores up front, the breakdown stays behind the tap */}
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 -mt-1" aria-label={`${labelA} ${scoreA.toFixed(1)}, ${labelB} ${scoreB.toFixed(1)}`}>
+        {(['A', 'B'] as const).map((slot, i) => {
+          const sc = slot === 'A' ? scoreA : scoreB; const won = verdict.winner === slot;
+          return <div key={slot} className={`flex items-baseline gap-1 ${i ? 'justify-end col-start-3' : ''} pop-in`} style={{ animationDelay: `${150 + i * 120}ms` }}>
+            <span className={`font-body font-black text-[34px] leading-none tabular-nums tracking-tight ${won ? 'text-blast' : 'text-ink/45'}`}>{sc.toFixed(1)}</span>
+            <span className="font-body font-bold text-xs text-ink/40">/10</span>
+          </div>;
+        })}
+        <span className="col-start-2 row-start-1 font-body font-black text-[11px] tracking-[0.12em] uppercase text-ink/40">vs</span>
+      </div>
+      <p className="font-body text-[11px] text-ink/45 text-center -mt-2">
+        Overall photo score{!isCompare && winnerScore < loserScore ? ` · won on ${METRIC_LABELS[metric]}, not overall score` : ''}
+      </p>
 
       <div className="py-2.5 text-center border-y-2 border-dotted border-ink/35">
         {kicker && <p className={`${eyebrow} text-blast mb-0.5`}>{kicker}</p>}

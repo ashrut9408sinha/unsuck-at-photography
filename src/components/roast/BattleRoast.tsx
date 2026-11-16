@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { track } from '@/lib/track';
+import { track, deviceHeaders } from '@/lib/track';
 import ScanOverlay from '@/components/roast/ScanOverlay';
 import MoveDiagram from '@/components/roast/MoveDiagram';
 import FramingDiagram from '@/components/roast/FramingDiagram';
@@ -22,7 +22,7 @@ export function readBattleRoast(id: string): StoredRoast | null {
 }
 
 async function post<T>(body: object): Promise<T> {
-  const r = await fetch('/api/roast', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await fetch('/api/roast', { method: 'POST', headers: { 'Content-Type': 'application/json', ...deviceHeaders() }, body: JSON.stringify(body) });
   const d = await r.json(); if (!r.ok) throw new Error(d.error || 'The Judge tripped up.'); return d as T;
 }
 

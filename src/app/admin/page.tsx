@@ -1,8 +1,10 @@
+import { notFound } from 'next/navigation';
 import { getStats } from '@/lib/analytics';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminPage() {
+  if (process.env.VERCEL_ENV === 'production') notFound(); // replaced by Studio's Go live
   const stats = await getStats();
 
   return (

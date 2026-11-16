@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Redis from 'ioredis';
 import { EVENTS, istDay } from '@/lib/events';
+import { rateLimit } from '@/lib/guard';
 
 // Product event sink. Per India-time day: who was active, how often each event happened, who did each event,
 // plus the day each device was first seen (for new users and retention). Keys expire after 100 days.
@@ -19,7 +20,9 @@ export async function POST(req: NextRequest) {
     const env = process.env.VERCEL_ENV || 'local';
     if (env !== 'production') return new NextResponse(null, { status: 204 }); // only real traffic counts
     const r = redis(); if (!r) return new NextResponse(null, { status: 204 });
+    if (!(await rateLimit(req, 'events')).ok) return new NextResponse(null, { status: 204 });
     const day = istDay();
+    if ((await r.hlen('a:first')) > 200_000) return new NextResponse(null, { status: 204 }); // flood guard on the one growing key
     await r.multi()
       .sadd(`a:dau:${day}`, d).expire(`a:dau:${day}`, TTL)
       .hsetnx('a:first', d, day)

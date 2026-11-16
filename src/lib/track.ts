@@ -14,6 +14,12 @@ function deviceId(): string | null {
   } catch { return null; }
 }
 
+// Sent with API calls so the server can rate-limit per device (the id is random and anonymous)
+export function deviceHeaders(): Record<string, string> {
+  const d = typeof window !== 'undefined' ? deviceId() : null;
+  return d ? { 'x-unsuck-did': d } : {};
+}
+
 export function track(e: EventName) {
   try {
     if (typeof window === 'undefined') return;

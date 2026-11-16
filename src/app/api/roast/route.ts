@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import { roastFast, roastDeep, roastAdjust, isQuotaError, RoastDeep } from '@/lib/claude';
 import { trackPhoto, trackError } from '@/lib/analytics';
 import { logRoast, logRoastLine } from '@/lib/telemetry';
+import { guardGemini, cleanId, clip, MAX_IMAGE_B64 } from '@/lib/guard';
 import { PersonaId } from '@/types';
 
 export const maxDuration = 60;
@@ -25,40 +26,51 @@ export async function POST(req: NextRequest) {
   let sessionId = 'unknown';
   try {
     const body = await req.json();
-    sessionId = typeof body.sessionId === 'string' ? body.sessionId : 'unknown';
+    sessionId = cleanId(body.sessionId, 'unknown');
     const persona = (body.persona === 'editor' ? 'editor' : 'friend') as PersonaId;
 
     if (body.action === 'fast' || body.action === 'deep') {
       if (typeof body.base64 !== 'string' || !body.base64) {
         return NextResponse.json({ error: 'No photo' }, { status: 400 });
       }
+      if (body.base64.length > MAX_IMAGE_B64) return NextResponse.json({ error: 'That photo is too big.' }, { status: 413 });
+      const g = await guardGemini(req, body.action === 'fast' ? 'roast-fast' : 'roast-deep');
+      if (!g.ok) return NextResponse.json({ error: g.error }, { status: g.status });
       if (body.action === 'fast') {
         const fast = await roastFast(body.base64, persona);
         if (fast.roastLine) logRoastLine(sessionId, fast.roastLine, persona);
         return NextResponse.json(fast);
       }
       const started = Date.now();
-      const exif = body.exif && typeof body.exif === 'object' ? body.exif : undefined;
+      const e = body.exif && typeof body.exif === 'object' ? body.exif : null;
+      const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+      const exif = e ? { hasExif: !!e.hasExif, iso: num(e.iso), aperture: num(e.aperture), focalLength: num(e.focalLength), shutterSpeedRaw: num(e.shutterSpeedRaw), shutterSpeed: clip(e.shutterSpeed, 12), camera: clip(e.camera, 40), lens: clip(e.lens, 40), takenAt: clip(e.takenAt, 5) } : undefined;
       const deep = await roastDeep(body.base64, persona, exif);
       after(() => trackPhoto(sessionId));
       // For Studio's Go live tab: the critique, plus a small thumbnail kept 30 days
       logRoast({
-        id: sessionId, persona, score: deep.score, criteria: deep.criteria, roastLine: typeof body.roastLine === 'string' ? body.roastLine.slice(0, 300) : undefined,
+        id: sessionId, persona, score: deep.score, criteria: deep.criteria, roastLine: clip(body.roastLine, 300),
         fixes: deep.fixes.map(f => ({ concept: f.concept, fix: f.fix })), praise: deep.praise,
         move: deep.move ? `${deep.move.action} ${deep.move.dir}` : undefined, frame: deep.frame?.technique,
         exif: exif?.hasExif ? [exif.shutterSpeed, exif.iso && `ISO ${exif.iso}`, exif.aperture && `f/${exif.aperture}`, exif.focalLength && `${exif.focalLength}mm`, exif.takenAt].filter(Boolean).join(' · ') : undefined,
         ms: Date.now() - started,
-      }, typeof body.thumb === 'string' ? body.thumb : undefined);
+      }, typeof body.thumb === 'string' && body.thumb.length < 80_000 ? body.thumb : undefined);
       return NextResponse.json(deep);
     }
 
     if (body.action === 'adjust') {
-      const deep = body.deep as RoastDeep;
-      const answers = Array.isArray(body.answers) ? body.answers.slice(0, 3) : [];
-      if (!deep || typeof deep.score !== 'number' || answers.length === 0) {
+      // Only the fields the re-score needs, all size-capped (this text goes into a prompt)
+      const d = body.deep as Partial<RoastDeep> | undefined;
+      const answers = (Array.isArray(body.answers) ? body.answers : []).slice(0, 3)
+        .map((a: { question?: unknown; answer?: unknown }) => ({ question: clip(a?.question, 200) ?? '', answer: clip(a?.answer, 200) ?? '' }))
+        .filter((a: { answer: string }) => a.answer);
+      if (!d || typeof d.score !== 'number' || !Number.isFinite(d.score) || answers.length === 0) {
         return NextResponse.json({ error: 'Nothing to adjust' }, { status: 400 });
       }
-      return NextResponse.json(await roastAdjust(deep, answers, String(body.roastLine ?? '')));
+      const g = await guardGemini(req, 'roast-adjust');
+      if (!g.ok) return NextResponse.json({ error: g.error }, { status: g.status });
+      const deep = { score: Math.min(10, Math.max(1, d.score)), fixes: (Array.isArray(d.fixes) ? d.fixes : []).slice(0, 1).map(f => ({ observation: clip(f?.observation, 300) ?? '', fix: clip(f?.fix, 300) ?? '' })), skills: { composition: 5, exposure: 5, color: 5, sharpness: 5, creativity: 5 } } as RoastDeep;
+      return NextResponse.json(await roastAdjust(deep, answers, clip(body.roastLine, 300) ?? ''));
     }
 
     return NextResponse.json({ error: 'Unknown action' }, { status: 400 });

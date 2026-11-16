@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { track } from '@/lib/track';
+import { track, deviceHeaders } from '@/lib/track';
 import { useEffect, useState } from 'react';
 import { useAnalysis } from '@/context/AnalysisContext';
 import VersusCard from '@/components/battle/VersusCard';
@@ -125,7 +125,7 @@ export default function HomePage() {
       const base64 = await resizeImageToBase64(file, 768);
       const res = await fetch('/api/battle', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...deviceHeaders() },
         body: JSON.stringify({ action: 'create', base64, metric, persona, name: name.trim(), sessionId: crypto.randomUUID() }),
       });
       const data = await res.json();
@@ -144,7 +144,8 @@ export default function HomePage() {
   const swipeChallenge = (file: File) => {
     if (busy) return;
     track('swipe_challenge');
-    const id = Array.from(crypto.getRandomValues(new Uint8Array(4)), b => b.toString(16).padStart(2, '0')).join('');
+    // 16 random bytes: battle links can't be guessed
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
     const url = `${window.location.origin}/battle/${id}`;
     const who = name.trim() ? `${name.trim()} thinks` : 'I think';
     const text = `${who} this beats yours. ${METRIC_LABELS[metric]} battle, add your shot:`;
@@ -158,7 +159,7 @@ export default function HomePage() {
       const base64 = await resizeImageToBase64(file, 768);
       const res = await fetch('/api/battle', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...deviceHeaders() },
         body: JSON.stringify({ action: 'create', id, base64, metric, persona, name: name.trim(), sessionId: crypto.randomUUID() }),
       });
       const data = await res.json();
@@ -200,7 +201,7 @@ export default function HomePage() {
       ]);
       const res = await fetch('/api/battle', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...deviceHeaders() },
         body: JSON.stringify({ action: 'compare', base64A, base64B, metric, persona }),
       });
       const data = await res.json();

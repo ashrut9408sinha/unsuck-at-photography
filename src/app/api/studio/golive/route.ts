@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { latestRun } from '@/evals/agent';
 import { productAnalytics } from '@/evals/analytics';
 import { istDay } from '@/lib/events';
+import { upstash } from '@/evals/prod';
 
 // Studio's Go live tab (local development ONLY: 404 in production, loopback only).
 // Reads PRODUCTION telemetry through Upstash's REST API with the read-only token, so nothing here can write.
@@ -14,13 +15,6 @@ const RETIRE_25 = Date.parse('2026-12-01T00:00:00Z');
 
 type Row = Record<string, unknown> & { ts: number; env?: string };
 
-async function upstash(cmds: unknown[][]): Promise<unknown[]> {
-  const url = process.env.KV_REST_API_URL, token = process.env.KV_REST_API_READ_ONLY_TOKEN;
-  if (!url || !token) throw new Error('not-connected');
-  const r = await fetch(`${url}/pipeline`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(cmds), cache: 'no-store' });
-  if (!r.ok) throw new Error(`upstash ${r.status}`);
-  return (await r.json() as Array<{ result: unknown }>).map(x => x.result);
-}
 
 const pct = (xs: number[], p: number) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
 const sh = (cmd: string, args: string[]) => { try { return execFileSync(cmd, args, { cwd: process.cwd(), encoding: 'utf8', timeout: 4000 }).trim(); } catch { return null; } };
@@ -71,6 +65,14 @@ export async function GET(req: NextRequest) {
       inr7: Math.round(rows.filter(r => now - r.ts < 7 * day).reduce((s, r) => s + ((r.inr as number) || 0), 0) * 100) / 100,
     };
   }
+  // Today's reserved spend against the safety caps (production keys)
+  let capLine = '—';
+  try {
+    const hour = new Date().toISOString().slice(0, 13);
+    const [dayV, hourV] = await upstash([['GET', `production:spend:day:${istDay()}`], ['GET', `production:spend:hour:${hour}`]]) as [string | null, string | null];
+    const dc = Number(process.env.GEMINI_DAILY_CAP_INR) || 300, hc = Number(process.env.GEMINI_HOURLY_CAP_INR) || 80;
+    capLine = `₹${(Number(dayV) || 0).toFixed(0)} / ₹${dc} today · ₹${(Number(hourV) || 0).toFixed(0)} / ₹${hc} this hour`;
+  } catch { /* not connected */ }
   const spentSinceTopup = calls.filter(c => c.ts >= TOPUP.at).reduce((s, r) => s + ((r.inr as number) || 0), 0);
   const count = (labels: string[], since: number) => calls.filter(c => labels.includes(c.label as string) && c.ok && now - c.ts < since).length;
   const kpis = [
@@ -78,6 +80,7 @@ export async function GET(req: NextRequest) {
     { label: 'Battles judged (7 d)', value: count(['battle'], 7 * day) },
     { label: 'Compares (7 d)', value: count(['compare'], 7 * day) },
     { label: 'Gemini spend since top-up', value: `₹${spentSinceTopup.toFixed(2)}`, hint: 'estimate from tokens × list price' },
+    { label: 'Safety cap (pauses the Judge when hit)', value: capLine.split(' · ')[0], hint: capLine.split(' · ')[1] },
     { label: 'Credit left (estimate)', value: `₹${Math.max(0, TOPUP.inr - spentSinceTopup).toFixed(0)}`, hint: 'check AI Studio for the real balance', warn: TOPUP.inr - spentSinceTopup < 150 },
     { label: 'Cost per roast (avg)', value: (() => { const n = count(['roast-deep'], 30 * day); const s = calls.filter(c => ['roast-fast', 'roast-deep', 'roast-adjust'].includes(c.label as string) && now - c.ts < 30 * day).reduce((a, r) => a + ((r.inr as number) || 0), 0); return n ? `₹${(s / n).toFixed(2)}` : '—'; })() },
   ];

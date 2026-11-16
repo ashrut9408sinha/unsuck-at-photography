@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createBattle, getBattle, updateBattle } from '@/lib/battleStore';
 import { judgeBattle, isQuotaError } from '@/lib/claude';
 import { BattleState, BattleMetric, PersonaId } from '@/types';
+import { guardGemini, rateLimit, MAX_IMAGE_B64, cleanId } from '@/lib/guard';
 
 export const maxDuration = 60;
 
@@ -12,9 +13,15 @@ function cleanName(v: unknown): string | undefined {
   return n || undefined;
 }
 
+const METRICS: BattleMetric[] = ['composition', 'vibe', 'creativity', 'roast', 'goofy'];
+const okImage = (v: unknown): v is string => typeof v === 'string' && v.length > 100 && v.length <= MAX_IMAGE_B64;
+
 export async function GET(req: NextRequest) {
   const id = req.nextUrl.searchParams.get('id');
-  if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 });
+  if (!id || !/^[a-f0-9]{8,32}$/.test(id)) return NextResponse.json({ error: 'Missing id' }, { status: 400 });
+  // Guessing battle codes is impractical: long random ids + a per-network limit on reads
+  const rl = await rateLimit(req, 'battle-read');
+  if (!rl.ok) return NextResponse.json({ error: rl.error }, { status: rl.status });
 
   // Serve raw image bytes — ?id=xxx&slot=A or B
   const slot = req.nextUrl.searchParams.get('slot') as 'A' | 'B' | null;
@@ -62,23 +69,25 @@ export async function POST(req: NextRequest) {
         name?: string;
       };
 
-      if (!base64 || !metric || !persona) {
+      if (!okImage(base64) || !METRICS.includes(metric)) {
         return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
       }
+      const rl = await rateLimit(req, 'battle-create');
+      if (!rl.ok) return NextResponse.json({ error: rl.error }, { status: rl.status });
 
       // The phone may pick the id itself, so swipe-to-challenge can share the link before this request finishes
-      const wanted = typeof body.id === 'string' && /^[a-f0-9]{8}$/.test(body.id) ? body.id : null;
+      const wanted = typeof body.id === 'string' && /^[a-f0-9]{16,32}$/.test(body.id) ? body.id : null;
       if (wanted && await getBattle(wanted)) return NextResponse.json({ error: 'Id taken' }, { status: 409 });
-      const id = wanted ?? crypto.randomUUID().replace(/-/g, '').substring(0, 8);
+      const id = wanted ?? crypto.randomUUID().replace(/-/g, '');
 
       const state: BattleState = {
         id,
         photoAUrl: `/api/battle?id=${id}&slot=A`,
         photoABase64: base64,
-        photoASessionId: sessionId ?? 'anon',
+        photoASessionId: cleanId(sessionId),
         ownerName: cleanName(name),
         metric,
-        persona,
+        persona: persona === 'editor' ? 'editor' : 'friend',
         createdAt: Date.now(),
       };
       await createBattle(state);
@@ -94,11 +103,13 @@ export async function POST(req: NextRequest) {
         persona: PersonaId;
       };
 
-      if (!base64A || !base64B || !metric || !persona) {
+      if (!okImage(base64A) || !okImage(base64B) || !METRICS.includes(metric)) {
         return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
       }
+      const g = await guardGemini(req, 'compare');
+      if (!g.ok) return NextResponse.json({ error: g.error }, { status: g.status });
 
-      const verdict = await judgeBattle(base64A, base64B, metric, persona, 'compare');
+      const verdict = await judgeBattle(base64A, base64B, metric, persona === 'editor' ? 'editor' : 'friend', 'compare');
       return NextResponse.json({ verdict });
     }
 
@@ -111,7 +122,7 @@ export async function POST(req: NextRequest) {
       };
       const opponentName = cleanName(name);
 
-      if (!id || !base64) {
+      if (!id || !/^[a-f0-9]{8,32}$/.test(id) || !okImage(base64)) {
         return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
       }
 
@@ -120,6 +131,8 @@ export async function POST(req: NextRequest) {
       if (battle.verdictJson) return NextResponse.json({ error: 'Battle already resolved' }, { status: 409 });
       if (battle.photoBUrl) return NextResponse.json({ error: 'Opponent already submitted' }, { status: 409 });
 
+      const g = await guardGemini(req, 'battle');
+      if (!g.ok) return NextResponse.json({ error: g.error }, { status: g.status });
       const verdict = await judgeBattle(battle.photoABase64, base64, battle.metric, battle.persona, 'battle', {
         a: battle.ownerName,
         b: opponentName,
@@ -128,7 +141,7 @@ export async function POST(req: NextRequest) {
       await updateBattle(id, {
         photoBUrl: `/api/battle?id=${id}&slot=B`,
         photoBBase64: base64,
-        photoBSessionId: sessionId ?? 'anon',
+        photoBSessionId: cleanId(sessionId),
         opponentName,
         verdictJson: JSON.stringify(verdict),
         resolvedAt: Date.now(),

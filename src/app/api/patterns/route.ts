@@ -4,6 +4,8 @@ import { trackSession } from '@/lib/analytics';
 import { ImageAnalysis } from '@/types';
 
 export async function POST(request: NextRequest) {
+  // The old multi-photo flow is retired: closed in production so it can't be used to spend Gemini credit
+  if (process.env.VERCEL_ENV === 'production') return Response.json({ error: 'Gone' }, { status: 410 });
   try {
     const { sessionId, analyses } = (await request.json()) as { sessionId: string; analyses: ImageAnalysis[] };
 

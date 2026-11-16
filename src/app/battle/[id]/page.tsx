@@ -1,7 +1,7 @@
 'use client';
 
 import { Suspense, useEffect, useState, useCallback, useRef } from 'react';
-import { track } from '@/lib/track';
+import { track, deviceHeaders } from '@/lib/track';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import { BattleVerdict, BattleMetric, PersonaId } from '@/types';
 import { resizeImageToBase64 } from '@/lib/colorAnalysis';
@@ -143,7 +143,7 @@ function BattlePageInner() {
       const base64 = await resizeImageToBase64(file, 768);
       const r = await fetch('/api/battle', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...deviceHeaders() },
         body: JSON.stringify({ action: 'respond', id, base64, name: myName, sessionId: crypto.randomUUID() }),
       });
       const data = await r.json();

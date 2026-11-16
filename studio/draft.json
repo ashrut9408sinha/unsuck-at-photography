@@ -159,7 +159,7 @@
      "id": "b_verdict",
      "type": "screen",
      "title": "Battle verdict",
-     "desc": "You win / Riya wins, one reason with both names, stats chip",
+     "desc": "Both overall scores up front (7.2 vs 6.4), winner, one reason, stats chip",
      "shows": "See the breakdown; Your roast (while you waited); Share result; Rematch; ‹ back home",
      "wired": true
     },
@@ -1098,6 +1098,7 @@
     ],
     "sections": [
      "‹ back · both photos + roasts",
+     "7.2 vs 6.4 (overall photo scores)",
      "You win / Riya wins",
      "Reason · stats chip",
      "Your roast (while you waited)",
