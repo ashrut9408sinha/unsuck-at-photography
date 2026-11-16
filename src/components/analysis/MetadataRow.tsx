@@ -6,10 +6,10 @@ interface MetadataRowProps {
 
 function Badge({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
-    <div className="flex-1 min-w-0 border-2 border-ink bg-white p-2 text-center">
-      <div className="font-display text-xs text-ink/60 uppercase tracking-wide">{label}</div>
-      <div className="font-display text-xl text-ink leading-tight">{value}</div>
-      {note && <div className="text-xs text-ink/50 font-body mt-0.5">{note}</div>}
+    <div className="flex-1 min-w-0 bg-ink/5 rounded-sm px-2 py-2 text-center">
+      <div className="font-body font-black text-[9px] tracking-widest text-ink/40 uppercase">{label}</div>
+      <div className="font-body font-black text-lg text-ink leading-tight mt-0.5">{value}</div>
+      {note && <div className="font-body text-[9px] text-ink/40 mt-0.5">{note}</div>}
     </div>
   );
 }
@@ -17,33 +17,32 @@ function Badge({ label, value, note }: { label: string; value: string; note?: st
 export default function MetadataRow({ exif }: MetadataRowProps) {
   if (!exif.hasExif) {
     return (
-      <div className="text-center py-3 font-body text-ink/60 text-sm border-2 border-dashed border-ink/30 rounded">
+      <div className="text-center py-3 font-body text-xs text-ink/40 border border-dashed border-ink/20 rounded">
         No camera info found — was this a screenshot or shared photo?
       </div>
     );
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       {exif.camera && (
-        <div className="font-body text-sm text-ink/70 text-center">
-          📷 {exif.camera}
-          {exif.lens ? ` · ${exif.lens}` : ''}
-        </div>
+        <p className="font-body text-xs text-ink/50 text-center">
+          {exif.camera}{exif.lens ? ` · ${exif.lens}` : ''}
+        </p>
       )}
-      <div className="flex gap-2">
+      <div className="flex gap-1.5">
         <Badge
           label="ISO"
           value={exif.iso ? String(exif.iso) : '—'}
-          note={exif.iso ? (exif.iso > 1600 ? 'high (noisy)' : exif.iso > 400 ? 'medium' : 'low (clean)') : undefined}
+          note={exif.iso ? (exif.iso > 1600 ? 'high' : exif.iso > 400 ? 'medium' : 'low') : undefined}
         />
         <Badge
           label="Speed"
           value={exif.shutterSpeed ?? '—'}
-          note={exif.shutterSpeedRaw ? (exif.shutterSpeedRaw < 1 / 60 ? 'fast' : 'slow (hold still!)') : undefined}
+          note={exif.shutterSpeedRaw ? (exif.shutterSpeedRaw < 1 / 60 ? 'fast' : 'slow') : undefined}
         />
         <Badge
-          label="Opening"
+          label="f-stop"
           value={exif.aperture ? `f/${exif.aperture}` : '—'}
           note={exif.aperture ? (exif.aperture < 2.8 ? 'blurry BG' : exif.aperture > 8 ? 'sharp BG' : 'medium') : undefined}
         />
@@ -51,7 +50,7 @@ export default function MetadataRow({ exif }: MetadataRowProps) {
           <Badge
             label="Zoom"
             value={`${exif.focalLength}mm`}
-            note={exif.focalLength < 35 ? 'wide' : exif.focalLength > 85 ? 'telephoto' : 'normal'}
+            note={exif.focalLength < 35 ? 'wide' : exif.focalLength > 85 ? 'tele' : 'normal'}
           />
         )}
       </div>

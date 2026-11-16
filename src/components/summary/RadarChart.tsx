@@ -6,6 +6,8 @@ interface RadarChartProps {
     sharpness: number;
     creativity: number;
   };
+  // Earlier shape, drawn as a dashed outline so the change is visible
+  before?: RadarChartProps['scores'];
 }
 
 const LABELS = ['COMPOSITION', 'EXPOSURE', 'COLOR', 'SHARPNESS', 'CREATIVITY'];
@@ -16,7 +18,7 @@ function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
   return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
 }
 
-export default function RadarChart({ scores }: RadarChartProps) {
+export default function RadarChart({ scores, before }: RadarChartProps) {
   const cx = 100, cy = 100, maxR = 75;
   const n = KEYS.length;
   const angleStep = 360 / n;
@@ -46,9 +48,9 @@ export default function RadarChart({ scores }: RadarChartProps) {
           key={ri}
           points={ring.map(p => `${p.x},${p.y}`).join(' ')}
           fill="none"
-          stroke="#0D0D0D"
+          stroke="#16130F"
           strokeWidth="0.5"
-          strokeOpacity={0.2}
+          strokeOpacity={0.15}
         />
       ))}
 
@@ -60,25 +62,40 @@ export default function RadarChart({ scores }: RadarChartProps) {
             key={i}
             x1={cx} y1={cy}
             x2={outer.x} y2={outer.y}
-            stroke="#0D0D0D"
+            stroke="#16130F"
             strokeWidth="0.5"
-            strokeOpacity={0.3}
+            strokeOpacity={0.2}
           />
         );
       })}
 
-      {/* Score polygon */}
+      {/* Previous shape — dashed ink outline */}
+      {before && (
+        <polygon
+          points={KEYS.map((key, i) => {
+            const p = polarToCartesian(cx, cy, ((before[key] ?? 0) / 10) * maxR, i * angleStep);
+            return `${p.x},${p.y}`;
+          }).join(' ')}
+          fill="none"
+          stroke="#16130F"
+          strokeOpacity={0.45}
+          strokeWidth={1.2}
+          strokeDasharray="3 2.5"
+        />
+      )}
+
+      {/* Score polygon — orange fill */}
       <polygon
         points={polygonPoints}
-        fill="#FFE000"
-        fillOpacity={0.6}
-        stroke="#0D0D0D"
+        fill="#E14A1E"
+        fillOpacity={0.25}
+        stroke="#E14A1E"
         strokeWidth={2}
       />
 
       {/* Score dots */}
       {points.map((p, i) => (
-        <circle key={i} cx={p.x} cy={p.y} r={4} fill="#0D0D0D" />
+        <circle key={i} cx={p.x} cy={p.y} r={3.5} fill="#E14A1E" />
       ))}
 
       {/* Labels */}
@@ -92,13 +109,12 @@ export default function RadarChart({ scores }: RadarChartProps) {
             textAnchor="middle"
             dominantBaseline="middle"
             fontSize={7}
-            fontFamily="Bangers, cursive"
-            fill="#0D0D0D"
-            letterSpacing="0.5"
+            fontFamily="var(--font-archivo), sans-serif"
+            fill="#16130F"
+            fillOpacity={0.5}
+            letterSpacing="0.3"
           >
-            {LABELS[i]}
-            {' '}
-            {scores[key].toFixed(1)}
+            {LABELS[i]} {scores[key].toFixed(1)}
           </text>
         );
       })}

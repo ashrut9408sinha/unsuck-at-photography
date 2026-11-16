@@ -3,144 +3,171 @@
 import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAnalysis } from '@/context/AnalysisContext';
-import ComicPanel from '@/components/comic/ComicPanel';
-import ActionBurst from '@/components/comic/ActionBurst';
 
 const STATUS_LABELS: Record<string, string> = {
-  idle: 'Waiting...',
-  extracting: 'Reading camera data...',
-  analyzing: 'AI roasting your photo...',
-  done: 'Done! ✓',
-  error: 'Something went wrong',
+  idle: 'QUEUED',
+  extracting: 'NOW…',
+  analyzing: 'NOW…',
+  done: 'DONE',
+  error: 'ERROR',
 };
-
-const ACTION_WORDS = ['ZAP!', 'POW!', 'CLICK!', 'SNAP!', 'WHIRR!'];
 
 export default function ProcessingPage() {
   const router = useRouter();
   const { images, processingStatus, overallStatus, error } = useAnalysis();
   const hasRedirected = useRef(false);
 
-  // Redirect if no images (direct navigation)
   useEffect(() => {
     if (images.length === 0 && overallStatus === 'idle') {
-      router.replace('/');
+      router.replace('/roast');
     }
   }, [images.length, overallStatus, router]);
 
-  // Auto-navigate when done
+  // Open results as soon as the first photo is read — the rest (and the summary) fill in
+  // while you read it, instead of waiting on the slowest photo plus the pattern pass
+  const firstReady = images.length > 0 && processingStatus[images[0].id]?.status === 'done';
   useEffect(() => {
-    if (overallStatus === 'done' && !hasRedirected.current) {
+    if ((firstReady || overallStatus === 'done') && !hasRedirected.current) {
       hasRedirected.current = true;
       router.push('/results');
     }
-  }, [overallStatus, router]);
+  }, [firstReady, overallStatus, router]);
 
   const doneCount = Object.values(processingStatus).filter(s => s.status === 'done').length;
   const totalCount = images.length;
+  const pct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
+
+  const activeImage = images.find(img => {
+    const s = processingStatus[img.id]?.status;
+    return s === 'extracting' || s === 'analyzing';
+  });
+  const doneImages = images.filter(img => processingStatus[img.id]?.status === 'done');
+
+  const statusDescription = doneCount === 0
+    ? 'Getting started…'
+    : doneCount === totalCount
+      ? 'All done.'
+      : `${doneImages.length} of ${totalCount} read. Checking light, colour and composition.`;
 
   if (overallStatus === 'error') {
     return (
-      <div className="flex flex-col min-h-dvh px-4 py-6 items-center justify-center">
-        <ComicPanel variant="red" className="text-center w-full">
-          <ActionBurst word="OOPS!" color="yellow" className="mb-3" />
-          <p className="font-body text-white mt-2">{error}</p>
+      <div className="flex flex-col min-h-dvh bg-ink items-center justify-center px-6">
+        <div className="text-center space-y-4">
+          <p className="font-body font-black text-3xl text-blast uppercase">Something went wrong</p>
+          <p className="font-body text-panel/50 text-sm leading-relaxed">{error}</p>
           <button
-            onClick={() => router.replace('/')}
-            className="mt-4 font-display text-lg bg-white text-danger border-2 border-white px-6 py-2 touch-manipulation"
+            onClick={() => router.replace('/roast')}
+            className="mt-4 font-body font-black text-lg bg-blast text-ink rounded-full px-8 py-3.5 touch-manipulation active:opacity-80"
           >
-            TRY AGAIN
+            Try again →
           </button>
-        </ComicPanel>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col min-h-dvh px-4 py-6">
-      {/* Header */}
-      <div className="text-center mb-6">
-        <ActionBurst word="ANALYZING!" size="md" color="yellow" className="mb-3" />
-        <h1 className="font-display text-3xl text-ink leading-tight">
-          ROASTING YOUR SHOTS...
-        </h1>
-        <p className="font-body text-sm text-ink/60 mt-1" aria-live="polite">
-          {doneCount} of {totalCount} done
-        </p>
-      </div>
-
-      {/* Progress bar */}
+    <div className="relative flex flex-col min-h-dvh bg-ink overflow-hidden">
+      {/* Vertical orange bar — 20px wide, at left:22px */}
       <div
-        className="border-3 border-ink h-4 mb-6 bg-panel overflow-hidden"
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={totalCount}
-        aria-valuenow={doneCount}
-        aria-label={`Analyzing photos: ${doneCount} of ${totalCount} done`}
-      >
+        className="absolute top-0 left-[22px] w-5 bg-blast pointer-events-none"
+        style={{ height: 340 }}
+        aria-hidden="true"
+      />
+
+      <div className="px-5 py-5 relative">
+        {/* Logo */}
+        <div className="flex items-center gap-2 mb-48">
+          <span className="w-[11px] h-[11px] rounded-full bg-panel shrink-0" aria-hidden="true" />
+          <span className="font-display font-bold text-xl text-panel leading-none">unsuck</span>
+        </div>
+
+        {/* Percentage */}
         <div
-          className="h-full bg-blast transition-all duration-500"
-          style={{ width: totalCount > 0 ? `${(doneCount / totalCount) * 100}%` : '5%' }}
-        />
-      </div>
+          className="font-body font-black text-panel leading-none tabular-nums"
+          style={{ fontSize: 72, letterSpacing: '-0.03em' }}
+          aria-live="polite"
+          aria-label={`${pct} percent complete`}
+        >
+          {pct}<span style={{ fontSize: 40 }}>%</span>
+        </div>
 
-      {/* Per-image panels */}
-      <div className="space-y-3 flex-1">
-        {images.map((image, i) => {
-          const state = processingStatus[image.id];
-          const status = state?.status ?? 'idle';
-          const isDone = status === 'done';
-          const isActive = status === 'extracting' || status === 'analyzing';
-          const isError = status === 'error';
+        {/* Sub-headline */}
+        <div
+          className="font-body font-black text-panel uppercase mt-4"
+          style={{ fontSize: 30, lineHeight: 0.95 }}
+        >
+          Reading<br />your shots
+        </div>
 
-          return (
-            <ComicPanel
-              key={image.id}
-              variant={isDone ? 'green' : isError ? 'red' : 'default'}
-              className="flex items-center gap-3"
-            >
-              {/* Number */}
-              <div className={`
-                font-display text-xl w-10 h-10 flex items-center justify-center shrink-0
-                border-2 border-ink
-                ${isDone ? 'bg-blast' : isActive ? 'bg-mid text-white' : 'bg-panel'}
-              `}>
-                {isDone ? '✓' : isActive ? '...' : i + 1}
-              </div>
+        {/* Description */}
+        <p className="font-body text-panel/50 text-sm mt-2.5 leading-relaxed max-w-[240px]">
+          {statusDescription}
+        </p>
 
-              {/* Info */}
-              <div className="flex-1 min-w-0">
-                <p className="font-display text-sm text-ink truncate">
-                  {image.file.name.length > 25
-                    ? image.file.name.slice(0, 22) + '...'
+        {/* Photo list */}
+        <div className="mt-6">
+          {images.map((image) => {
+            const state = processingStatus[image.id];
+            const status = state?.status ?? 'idle';
+            const isDone = status === 'done';
+            const isActive = status === 'extracting' || status === 'analyzing';
+            const isError = status === 'error';
+
+            return (
+              <div
+                key={image.id}
+                className="flex items-center gap-3.5 py-3.5"
+                style={{ borderTop: '2px dotted rgba(233,227,213,0.25)' }}
+              >
+                {/* Status dot */}
+                <span
+                  className={`w-3.5 h-3.5 rounded-full shrink-0 transition-colors ${
+                    isDone
+                      ? 'bg-blast'
+                      : isActive
+                        ? 'border-2 border-blast bg-transparent'
+                        : isError
+                          ? 'bg-danger'
+                          : 'border-2 border-panel/30 bg-transparent'
+                  }`}
+                  aria-hidden="true"
+                />
+
+                {/* Filename */}
+                <p className={`font-body font-black text-base flex-1 truncate ${
+                  isActive || isDone ? 'text-panel' : 'text-panel/40'
+                }`}>
+                  {image.file.name.length > 24
+                    ? image.file.name.slice(0, 21) + '...'
                     : image.file.name}
                 </p>
-                <p className={`font-body text-xs mt-0.5 ${
-                  isDone ? 'text-good' : isError ? 'text-danger' : isActive ? 'text-mid' : 'text-ink/50'
+
+                {/* Status label */}
+                <p className={`font-body font-black text-xs tracking-widest shrink-0 ${
+                  isDone ? 'text-panel/50' : isActive ? 'text-blast' : isError ? 'text-danger' : 'text-panel/30'
                 }`}>
                   {STATUS_LABELS[status]}
                 </p>
               </div>
+            );
+          })}
+          {/* Bottom border on last row */}
+          <div style={{ borderTop: '2px dotted rgba(233,227,213,0.25)' }} />
+        </div>
 
-              {/* Action word */}
-              {isActive && (
-                <ActionBurst
-                  word={ACTION_WORDS[i % ACTION_WORDS.length]}
-                  size="sm"
-                  color={status === 'analyzing' ? 'red' : 'yellow'}
-                  className="shrink-0 text-sm"
-                />
-              )}
-            </ComicPanel>
-          );
-        })}
-      </div>
-
-      {/* Bottom status */}
-      <div className="mt-6 text-center">
-        <p className="font-body text-xs text-ink/40">
-          This takes 15–30 seconds. Hang tight.
+        <p className="font-body text-panel/35 text-xs mt-6">
+          15–30 seconds. Hang tight.
         </p>
+
+        {activeImage && (
+          <p
+            role="status"
+            className="sr-only"
+          >
+            Analyzing {activeImage.file.name}, {doneCount} of {totalCount} complete.
+          </p>
+        )}
       </div>
     </div>
   );

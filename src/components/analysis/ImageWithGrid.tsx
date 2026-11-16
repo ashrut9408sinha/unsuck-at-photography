@@ -14,7 +14,7 @@ export default function ImageWithGrid({ src, alt, ruleOfThirds }: ImageWithGridP
 
   return (
     <div className="relative w-full">
-      <div className="relative w-full aspect-[4/3] bg-ink overflow-hidden border-3 border-ink">
+      <div className="relative w-full aspect-[4/3] bg-ink overflow-hidden">
         <Image
           src={src}
           alt={alt}
@@ -26,13 +26,10 @@ export default function ImageWithGrid({ src, alt, ruleOfThirds }: ImageWithGridP
 
         {showGrid && (
           <div className="absolute inset-0 pointer-events-none">
-            {/* Vertical thirds */}
-            <div className="absolute top-0 bottom-0 border-r-2 border-white/60" style={{ left: '33.33%' }} />
-            <div className="absolute top-0 bottom-0 border-r-2 border-white/60" style={{ left: '66.66%' }} />
-            {/* Horizontal thirds */}
-            <div className="absolute left-0 right-0 border-b-2 border-white/60" style={{ top: '33.33%' }} />
-            <div className="absolute left-0 right-0 border-b-2 border-white/60" style={{ top: '66.66%' }} />
-            {/* Intersection dots */}
+            <div className="absolute top-0 bottom-0 border-r border-white/50" style={{ left: '33.33%' }} />
+            <div className="absolute top-0 bottom-0 border-r border-white/50" style={{ left: '66.66%' }} />
+            <div className="absolute left-0 right-0 border-b border-white/50" style={{ top: '33.33%' }} />
+            <div className="absolute left-0 right-0 border-b border-white/50" style={{ top: '66.66%' }} />
             {[
               { top: '33.33%', left: '33.33%' },
               { top: '33.33%', left: '66.66%' },
@@ -41,27 +38,27 @@ export default function ImageWithGrid({ src, alt, ruleOfThirds }: ImageWithGridP
             ].map((pos, i) => (
               <div
                 key={i}
-                className="absolute w-3 h-3 rounded-full bg-blast border-2 border-ink -translate-x-1/2 -translate-y-1/2"
+                className="absolute w-3 h-3 rounded-full bg-blast border-2 border-white -translate-x-1/2 -translate-y-1/2"
                 style={{ top: pos.top, left: pos.left }}
               />
             ))}
           </div>
         )}
 
-        {/* Grid toggle button */}
+        {/* Rule of thirds badge — pill, top-left */}
+        <div className="absolute top-3 left-3">
+          <span className="font-body font-black text-[10px] tracking-wide bg-ink text-panel rounded-full px-3 py-1.5 uppercase">
+            {ruleOfThirds ? '✓ Rule of thirds' : '✗ Centered'}
+          </span>
+        </div>
+
+        {/* Grid toggle — pill, bottom-right */}
         <button
           onClick={() => setShowGrid(g => !g)}
-          className="absolute bottom-2 right-2 font-display text-xs bg-ink/80 text-blast border border-blast px-2 py-1 touch-manipulation"
+          className="absolute bottom-3 right-3 font-body font-black text-[11px] bg-ink/65 text-panel rounded-full px-3 py-1.5 touch-manipulation active:opacity-80"
         >
-          {showGrid ? 'HIDE GRID' : 'SHOW GRID'}
+          {showGrid ? 'Hide grid' : 'Show grid'}
         </button>
-
-        {/* Rule of thirds badge */}
-        <div
-          className={`absolute top-2 left-2 font-display text-xs px-2 py-1 border-2 border-ink ${ruleOfThirds ? 'bg-good text-white' : 'bg-danger text-white'}`}
-        >
-          {ruleOfThirds ? '✓ THIRDS' : '✗ CENTERED'}
-        </div>
       </div>
     </div>
   );

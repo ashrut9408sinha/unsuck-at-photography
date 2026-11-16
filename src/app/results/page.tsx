@@ -3,21 +3,37 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAnalysis } from '@/context/AnalysisContext';
-import ComicPanel from '@/components/comic/ComicPanel';
 import ChapterNav from '@/components/comic/ChapterNav';
-import SpeechBubble from '@/components/comic/SpeechBubble';
 import ImageWithGrid from '@/components/analysis/ImageWithGrid';
 import MetadataRow from '@/components/analysis/MetadataRow';
-import ExposureBar from '@/components/analysis/ExposureBar';
-import ColorPalette from '@/components/analysis/ColorPalette';
-import ImprovementSteps from '@/components/analysis/ImprovementSteps';
 import PatternSummary from '@/components/summary/PatternSummary';
-import ActionBurst from '@/components/comic/ActionBurst';
-import { scoreColor } from '@/lib/utils';
 import { generateShareCard } from '@/lib/shareCard';
+import { PERSONAS } from '@/lib/personas';
+import { BattleMetric } from '@/types';
+import { resizeImageToBase64 } from '@/lib/colorAnalysis';
+
+function FixCard({ index, observation, fix }: { index: number; observation: string; fix: string }) {
+  const num = String(index + 1).padStart(2, '0');
+  return (
+    <div className="flex gap-3.5 items-baseline py-3 border-b border-ink/10 last:border-0">
+      <span
+        className="font-body font-black text-blast shrink-0 w-8 leading-none"
+        style={{ fontSize: 28, lineHeight: 0.8 }}
+      >
+        {num}
+      </span>
+      <div className="flex-1 space-y-0.5">
+        <p className="font-body text-xs text-ink/55 leading-snug">{observation}</p>
+        <p className="font-body font-black text-sm text-ink leading-snug">{fix}</p>
+      </div>
+    </div>
+  );
+}
 
 function ChapterView() {
-  const { images, analyses, currentChapter, setChapter, overallStatus } = useAnalysis();
+  const { images, analyses, currentChapter, setChapter, overallStatus, persona } = useAnalysis();
+  const [moreFixesOpen, setMoreFixesOpen] = useState(false);
+  const [moreDetailOpen, setMoreDetailOpen] = useState(false);
   const image = images[currentChapter];
   const analysis = analyses.find(a => a.imageId === image?.id);
   const exif = image?.exif ?? null;
@@ -40,11 +56,11 @@ function ChapterView() {
 
   if (!analysis) {
     return (
-      <div className="flex-1 flex items-center justify-center p-4">
-        <ComicPanel variant="yellow" className="text-center">
-          <p className="font-display text-2xl text-ink">STILL THINKING...</p>
-          <p className="font-body text-sm text-ink/70 mt-1">This shot is still being analyzed</p>
-        </ComicPanel>
+      <div className="flex-1 flex items-center justify-center p-8">
+        <div className="text-center space-y-2">
+          <p className="font-body font-black text-2xl text-ink uppercase">Still thinking…</p>
+          <p className="font-body text-sm text-ink/50">This shot is still being analyzed</p>
+        </div>
       </div>
     );
   }
@@ -55,86 +71,217 @@ function ChapterView() {
     : null;
   const isPersonalBest = maxScore !== null && analysis.overallScore === maxScore;
 
+  const [firstFix, ...restFixes] = analysis.improvements;
+
+  const personaLabel = PERSONAS[persona]?.label ?? 'Friend';
+
   return (
     <div
-      className="flex-1 overflow-y-auto"
+      className="flex-1 overflow-y-auto bg-panel"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
-      <div className="px-4 py-4 space-y-4 pb-4">
-        {/* Score header */}
-        <div className="flex items-center justify-between">
-          <ActionBurst word={`SHOT ${currentChapter + 1}`} size="sm" color="yellow" />
-          <div className="flex items-center gap-2">
-            <span className="font-body text-sm text-ink/50">Score:</span>
-            <span className={`font-display text-3xl ${scoreColor(analysis.overallScore)}`}>
-              {analysis.overallScore.toFixed(1)}
-            </span>
-          </div>
-        </div>
-
-        {/* Personal best banner */}
-        {isPersonalBest && (
-          <div className="border-3 border-blast bg-blast/10 px-4 py-2 flex items-center gap-3">
-            <span className="font-display text-blast text-lg" aria-hidden="true">★</span>
-            <div>
-              <p className="font-display text-blast text-base leading-tight">THIS IS YOUR PERSONAL BEST</p>
-              <p className="font-body text-xs text-ink/50">Highest scoring shot from this session</p>
-            </div>
-          </div>
-        )}
-
-        {/* Image */}
-        <ComicPanel noPadding>
+      <div className="pb-4">
+        {/* Photo with decorative circles */}
+        <div className="relative mx-5 mt-3">
+          {/* Orange decorative circle — top-right */}
+          <div
+            className="absolute -top-3.5 right-6 w-9 h-9 rounded-full bg-blast z-10 pointer-events-none"
+            aria-hidden="true"
+          />
+          {/* Bone+border decorative circle — bottom-left */}
+          <div
+            className="absolute bottom-10 -left-3 w-7 h-7 rounded-full bg-panel border-2 border-ink z-10 pointer-events-none"
+            aria-hidden="true"
+          />
           <ImageWithGrid
             src={image.previewUrl}
             alt={`Photo ${currentChapter + 1}`}
             ruleOfThirds={analysis.composition.ruleOfThirds}
           />
-        </ComicPanel>
-
-        {/* Roast */}
-        <div className="pb-2">
-          <SpeechBubble text={analysis.roastLine} />
-          {analysis.photoDescription && (
-            <p className="font-body text-xs text-ink/40 mt-4 px-1 leading-relaxed italic">
-              {analysis.photoDescription}
-            </p>
-          )}
         </div>
 
-        {/* Improvements */}
-        <ComicPanel>
-          <ImprovementSteps
-            steps={analysis.improvements}
-            compositionStrengths={analysis.composition.strengths}
-            compositionIssues={analysis.composition.issues}
-          />
-        </ComicPanel>
+        <div className="px-5 pt-5 space-y-0">
+          {/* Score + best session */}
+          <div
+            className="flex items-end justify-between pb-3.5"
+            style={{ borderBottom: '2px dotted rgba(22,19,15,0.35)' }}
+          >
+            <div>
+              <p className="font-body font-black text-[10px] tracking-widest text-ink/45 uppercase mb-1">SCORE</p>
+              <div
+                className="font-body font-black text-ink leading-none tabular-nums"
+                style={{ fontSize: 66, letterSpacing: '-0.03em', lineHeight: 0.78 }}
+              >
+                {analysis.overallScore.toFixed(1)}
+              </div>
+            </div>
+            {isPersonalBest && (
+              <div className="text-right pb-1.5">
+                <div className="w-3.5 h-3.5 rounded-full bg-blast ml-auto mb-1" aria-hidden="true" />
+                <p className="font-body font-black text-[11px] text-blast tracking-wider leading-tight uppercase">
+                  BEST THIS<br />SESSION
+                </p>
+              </div>
+            )}
+          </div>
 
-        {/* Camera details */}
-        <div className="space-y-3 pt-1">
-          <p className="font-display text-xs text-ink/40 tracking-wider">CAMERA DETAILS</p>
-          <ComicPanel>
-            <MetadataRow exif={exif ?? { hasExif: false }} />
-          </ComicPanel>
-          <ComicPanel>
-            <ExposureBar
-              label={analysis.exposure.label}
-              assessment={analysis.exposure.assessment}
-              tips={analysis.exposure.tips}
-              exif={exif ?? { hasExif: false }}
-            />
-          </ComicPanel>
-          {colors && (
-            <ComicPanel>
-              <ColorPalette
-                colors={colors}
-                harmonyAssessment={analysis.color.harmonyAssessment}
-                mood={analysis.color.mood}
-                tips={analysis.color.tips}
-              />
-            </ComicPanel>
+          {/* Roast — "● PHOTO FRIEND" header + Zilla Slab body */}
+          <div
+            className="py-4"
+            style={{ borderBottom: '2px dotted rgba(22,19,15,0.35)' }}
+          >
+            <p className="font-body font-black text-[10px] tracking-widest text-blast uppercase mb-2">
+              ● {personaLabel.toUpperCase()}
+            </p>
+            <p className="font-display font-bold text-[18px] text-ink leading-snug" style={{ fontWeight: 500 }}>
+              {analysis.roastLine}
+            </p>
+          </div>
+
+          {/* Fixes section */}
+          <div className="pt-4">
+            <p className="font-body font-black text-lg text-ink uppercase mb-3">
+              {analysis.improvements.length === 1
+                ? 'One fix'
+                : analysis.improvements.length === 2
+                  ? 'Two fixes'
+                  : 'Three fixes'}
+            </p>
+
+            {firstFix && (
+              <FixCard index={0} observation={firstFix.observation} fix={firstFix.fix} />
+            )}
+
+            {restFixes.length > 0 && (
+              <>
+                <button
+                  onClick={() => setMoreFixesOpen(v => !v)}
+                  className="flex items-center gap-2 font-body text-xs text-ink/40 hover:text-ink/60 mt-2 touch-manipulation transition-colors"
+                  aria-expanded={moreFixesOpen}
+                >
+                  <span>{moreFixesOpen ? '−' : '+'}</span>
+                  <span>{restFixes.length} more fix{restFixes.length !== 1 ? 'es' : ''}</span>
+                </button>
+                {moreFixesOpen && restFixes.map((f, i) => (
+                  <FixCard key={i + 1} index={i + 1} observation={f.observation} fix={f.fix} />
+                ))}
+              </>
+            )}
+          </div>
+
+          {/* Camera numerals — always visible */}
+          {exif && exif.hasExif && (
+            <div
+              className="flex justify-between pt-4 mt-2"
+              style={{ borderTop: '2px dotted rgba(22,19,15,0.35)' }}
+            >
+              {exif.iso && (
+                <div>
+                  <div className="font-body font-black text-ink leading-tight" style={{ fontSize: 26, lineHeight: 0.9 }}>
+                    {exif.iso}
+                  </div>
+                  <div className="font-body font-black text-[9px] tracking-widest text-ink/45 uppercase mt-1">ISO</div>
+                </div>
+              )}
+              {exif.shutterSpeed && (
+                <div>
+                  <div className="font-body font-black text-ink leading-tight" style={{ fontSize: 26, lineHeight: 0.9 }}>
+                    {exif.shutterSpeed}
+                  </div>
+                  <div className="font-body font-black text-[9px] tracking-widest text-ink/45 uppercase mt-1">SPEED</div>
+                </div>
+              )}
+              {exif.aperture && (
+                <div>
+                  <div className="font-body font-black text-ink leading-tight" style={{ fontSize: 26, lineHeight: 0.9 }}>
+                    {exif.aperture}
+                  </div>
+                  <div className="font-body font-black text-[9px] tracking-widest text-ink/45 uppercase mt-1">f-STOP</div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* More detail toggle */}
+          <div style={{ borderTop: '2px dotted rgba(22,19,15,0.35)' }} className="mt-4 pt-4">
+            <button
+              onClick={() => setMoreDetailOpen(v => !v)}
+              className="flex items-center gap-2 font-body text-sm text-ink/40 hover:text-ink/60 touch-manipulation transition-colors"
+              aria-expanded={moreDetailOpen}
+            >
+              <span>{moreDetailOpen ? '−' : '+'}</span>
+              <span>Light &amp; colour</span>
+            </button>
+          </div>
+
+          {moreDetailOpen && (
+            <div className="space-y-0 pt-3">
+              {/* Light — gradient bar + label */}
+              <div className="pb-5" style={{ borderBottom: '2px dotted rgba(22,19,15,0.35)' }}>
+                <div className="flex justify-between items-center mb-2.5">
+                  <span className="font-body font-black text-[13px] uppercase text-ink tracking-wide">Light</span>
+                  <span className="font-body font-black text-xs text-blast">
+                    {analysis.exposure.label === 'good'
+                      ? 'looks good'
+                      : analysis.exposure.label === 'underexposed'
+                        ? 'a touch dark'
+                        : analysis.exposure.label === 'overexposed'
+                          ? 'blown out'
+                          : 'hard to tell'}
+                  </span>
+                </div>
+                {/* Gradient bar — exact design spec */}
+                <div
+                  className="relative h-2 rounded-full"
+                  style={{ background: 'linear-gradient(to right,#26314a,#8a93a3,#e7e2d6,#fff)', overflow: 'visible' }}
+                >
+                  <div
+                    className="absolute -top-1 w-4 h-4 rounded-full bg-blast border-2 border-ink"
+                    style={{
+                      left: `calc(${
+                        analysis.exposure.label === 'underexposed' ? 16
+                          : analysis.exposure.label === 'good' ? 50
+                          : analysis.exposure.label === 'overexposed' ? 84
+                          : 50
+                      }% - 8px)`
+                    }}
+                    aria-hidden="true"
+                  />
+                </div>
+                {analysis.exposure.assessment && (
+                  <p className="font-body text-xs text-ink/50 mt-3 leading-snug">{analysis.exposure.assessment}</p>
+                )}
+              </div>
+
+              {/* Colour — circle swatches + mood */}
+              {colors && (
+                <div className="py-5" style={{ borderBottom: '2px dotted rgba(22,19,15,0.35)' }}>
+                  <div className="flex justify-between items-center mb-2.5">
+                    <span className="font-body font-black text-[13px] uppercase text-ink tracking-wide">Colour</span>
+                    <span className="font-body text-xs italic text-ink/55">{analysis.color.mood}</span>
+                  </div>
+                  <div className="flex gap-2">
+                    {colors.dominant.map((hex, i) => (
+                      <div
+                        key={i}
+                        className="w-[34px] h-[34px] rounded-full shrink-0"
+                        style={{ backgroundColor: hex }}
+                        aria-label={hex}
+                      />
+                    ))}
+                  </div>
+                  {analysis.color.harmonyAssessment && (
+                    <p className="font-body text-xs text-ink/50 mt-2 leading-snug">{analysis.color.harmonyAssessment}</p>
+                  )}
+                </div>
+              )}
+
+              {/* Camera metadata */}
+              <div className="pt-5">
+                <MetadataRow exif={exif ?? { hasExif: false }} />
+              </div>
+            </div>
           )}
         </div>
       </div>
@@ -144,12 +291,14 @@ function ChapterView() {
 
 export default function ResultsPage() {
   const router = useRouter();
-  const { analyses, patternReport, overallStatus, currentChapter, setChapter, images, progressComparison, reset } = useAnalysis();
+  const { analyses, patternReport, overallStatus, currentChapter, setChapter, images, progressComparison, reset, persona } = useAnalysis();
   const [sharing, setSharing] = useState(false);
+  const [challengeOpen, setChallengeOpen] = useState(false);
+  const [creatingBattle, setCreatingBattle] = useState(false);
 
   useEffect(() => {
     if (overallStatus === 'idle' && analyses.length === 0) {
-      router.replace('/');
+      router.replace('/roast');
     }
   }, [overallStatus, analyses.length, router]);
 
@@ -180,9 +329,10 @@ export default function ResultsPage() {
         exposureLabel: analysis.exposure.label,
         colorMood: analysis.color.mood,
         improvements: analysis.improvements,
+        personaLabel: PERSONAS[persona].label,
       });
       if ('share' in navigator && navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: 'My photographer stats 📸' });
+        await navigator.share({ files: [file], title: 'My photographer stats' });
       } else {
         const url = URL.createObjectURL(file);
         const a = document.createElement('a');
@@ -193,15 +343,34 @@ export default function ResultsPage() {
       }
     } catch { /* cancelled */ }
     setSharing(false);
-  }, [analysis, image, sharing]);
+  }, [analysis, image, sharing, persona]);
 
   const handleStartOver = () => {
     reset();
-    router.replace('/');
+    router.replace('/roast');
+  };
+
+  const handleChallenge = async (metric: BattleMetric) => {
+    if (!image || creatingBattle) return;
+    setCreatingBattle(true);
+    setChallengeOpen(false);
+    try {
+      const base64 = await resizeImageToBase64(image.file, 768);
+      const res = await fetch('/api/battle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'create', base64, metric, persona, sessionId: crypto.randomUUID() }),
+      });
+      const data = await res.json();
+      if (data.id) router.push(`/battle/${data.id}?owner=true`);
+    } catch (err) {
+      console.error('[challenge]', err);
+    }
+    setCreatingBattle(false);
   };
 
   return (
-    <div className="flex flex-col min-h-dvh">
+    <div className="flex flex-col min-h-dvh bg-panel">
       {analyses.length > 0 && (
         <ChapterNav
           current={currentChapter}
@@ -216,44 +385,94 @@ export default function ResultsPage() {
       {/* Scrollable content */}
       <div className="flex-1 overflow-y-auto min-h-0">
         {isSummary && patternReport ? (
-          <div className="px-4 py-4 pb-4">
+          <div className="px-5 pb-6">
             <PatternSummary report={patternReport} progress={progressComparison} />
           </div>
         ) : (
-          <ChapterView />
+          <ChapterView key={currentChapter} />
         )}
       </div>
 
-      {/* ── Sticky bottom CTAs ── */}
-      <div className="border-t-3 border-ink bg-halftone px-4 pt-3 pb-4 space-y-2">
+      {/* Sticky bottom CTAs */}
+      <div className="border-t border-ink/10 bg-panel px-5 pt-3 pb-5 space-y-2.5">
         {isSummary ? (
           <button
             onClick={handleStartOver}
-            className="w-full font-display text-xl bg-blast text-ink border-3 border-ink shadow-panel py-3 touch-manipulation active:translate-y-px active:shadow-none focus-visible:outline focus-visible:outline-4 focus-visible:outline-ink focus-visible:outline-offset-2"
+            className="w-full font-body font-black text-base uppercase bg-ink text-panel rounded-full py-4 touch-manipulation active:opacity-80 focus-visible:outline focus-visible:outline-4 focus-visible:outline-ink focus-visible:outline-offset-2"
           >
-            UPLOAD MORE SHOTS
+            Upload more shots
           </button>
         ) : (
           <>
+            {/* Challenge a friend */}
+            {analysis && (
+              <button
+                onClick={() => setChallengeOpen(true)}
+                disabled={creatingBattle}
+                className="w-full font-body font-black text-sm uppercase text-ink bg-blast rounded-full py-3.5 disabled:opacity-40 touch-manipulation active:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blast focus-visible:outline-offset-2"
+              >
+                {creatingBattle ? 'Setting up…' : 'Challenge a friend →'}
+              </button>
+            )}
+            {/* Share — outline */}
             <button
               onClick={handleSharePhoto}
               disabled={sharing || !analysis}
               aria-disabled={sharing || !analysis}
-              className="w-full font-display text-xl bg-blast text-ink border-3 border-ink shadow-panel py-3 disabled:opacity-40 touch-manipulation active:translate-y-px active:shadow-none focus-visible:outline focus-visible:outline-4 focus-visible:outline-ink focus-visible:outline-offset-2"
+              className="w-full font-body font-black text-sm uppercase text-ink bg-transparent border border-ink/35 rounded-full py-3.5 disabled:opacity-40 touch-manipulation active:bg-ink/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink focus-visible:outline-offset-2"
             >
-              {sharing ? 'GENERATING…' : (<><span aria-hidden="true">📤 </span>SHARE MY PHOTOGRAPHER STATS</>)}
+              {sharing ? 'Generating…' : 'Share my stats'}
             </button>
+            {/* See stats — filled dark */}
             {isLastPhoto && patternReport && (
               <button
                 onClick={() => setChapter(-1)}
-                className="w-full font-display text-lg bg-danger text-white border-3 border-danger shadow-panel py-4 touch-manipulation active:translate-y-px active:shadow-none font-bold focus-visible:outline focus-visible:outline-4 focus-visible:outline-white focus-visible:outline-offset-2"
+                className="w-full font-body font-black text-base uppercase text-panel bg-ink rounded-full py-4 touch-manipulation active:opacity-80 focus-visible:outline focus-visible:outline-4 focus-visible:outline-ink focus-visible:outline-offset-2"
               >
-                <span aria-hidden="true">★ </span>CHECK YOUR PHOTOGRAPHER STATS
+                See your stats →
               </button>
             )}
           </>
         )}
       </div>
+
+      {/* Metric picker bottom sheet */}
+      {challengeOpen && (
+        <div
+          className="fixed inset-0 bg-ink/30 z-50 flex flex-col justify-end"
+          onClick={() => setChallengeOpen(false)}
+        >
+          <div
+            className="bg-panel px-5 pt-5 pb-8 rounded-t-3xl shadow-xl"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <p className="font-body font-black text-[10px] tracking-widest text-ink/40 uppercase">Pick your battlefield</p>
+              <button
+                onClick={() => setChallengeOpen(false)}
+                className="w-6 h-6 rounded-full border border-ink/20 flex items-center justify-center font-body text-ink/40 text-xs touch-manipulation"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {(['composition', 'vibe', 'creativity', 'roast', 'goofy'] as BattleMetric[]).map(m => (
+                <button
+                  key={m}
+                  onClick={() => handleChallenge(m)}
+                  disabled={creatingBattle}
+                  className="py-4 rounded-2xl border-2 border-ink/20 font-body font-black text-sm text-ink uppercase tracking-wide touch-manipulation active:bg-ink/5 disabled:opacity-40"
+                >
+                  {m === 'composition' ? 'Composition' : m === 'vibe' ? 'Vibe' : m === 'creativity' ? 'Creativity' : m === 'roast' ? 'Roast' : 'Goofiness'}
+                </button>
+              ))}
+            </div>
+            {creatingBattle && (
+              <p className="font-body text-xs text-ink/40 text-center mt-3 animate-pulse">Setting up battle…</p>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

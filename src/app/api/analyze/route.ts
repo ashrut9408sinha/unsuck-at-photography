@@ -1,19 +1,21 @@
 import { NextRequest, after } from 'next/server';
 import { analyzeImage } from '@/lib/claude';
 import { trackPhoto, trackError } from '@/lib/analytics';
-import { ExifData, ColorInfo } from '@/types';
+import { ExifData, ColorInfo, Intent, PersonaId } from '@/types';
 
 export async function POST(request: NextRequest) {
   let sessionId = 'unknown';
   try {
     const body = await request.json();
-    const { imageId, fileName, base64, exif, colors } = body as {
+    const { imageId, fileName, base64, exif, colors, persona, intent } = body as {
       sessionId: string;
       imageId: string;
       fileName: string;
       base64: string;
       exif: ExifData;
       colors: ColorInfo;
+      persona?: PersonaId;
+      intent?: Intent;
     };
     sessionId = body.sessionId ?? 'unknown';
 
@@ -21,7 +23,14 @@ export async function POST(request: NextRequest) {
       return Response.json({ error: 'No image data provided' }, { status: 400 });
     }
 
-    const analysis = await analyzeImage(base64, exif ?? { hasExif: false }, colors, fileName || imageId);
+    const analysis = await analyzeImage(
+      base64,
+      exif ?? { hasExif: false },
+      colors,
+      fileName || imageId,
+      persona,
+      intent,
+    );
     analysis.imageId = imageId;
 
     after(() => trackPhoto(sessionId));

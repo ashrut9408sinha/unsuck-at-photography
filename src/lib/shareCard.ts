@@ -7,9 +7,9 @@ export interface ShareData {
   exposureLabel: string;
   colorMood: string;
   improvements: Array<{ observation: string; fix: string }>;
+  personaLabel?: string;
 }
 
-/** Wraps text within maxW, draws each line, returns the Y after the last line. */
 function drawWrapped(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -35,7 +35,6 @@ function drawWrapped(
   }
   if (line && lines.length < maxLines) lines.push(line);
   if (lines.length === maxLines && line !== lines[maxLines - 1]) {
-    // Ellipsis on last line if truncated
     lines[maxLines - 1] = lines[maxLines - 1].replace(/\s?\S+$/, '') + '…';
   }
 
@@ -47,68 +46,59 @@ function drawWrapped(
   return y;
 }
 
-function pill(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, fill: string) {
-  ctx.fillStyle = fill;
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, h / 2);
-  ctx.fill();
-}
-
-function bar(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, pct: number, trackColor: string, fillColor: string) {
-  pill(ctx, x, y, w, h, trackColor);
-  pill(ctx, x, y, Math.max(h, w * pct), h, fillColor);
-}
-
 export async function generateShareCard(imageUrl: string, data: ShareData): Promise<File> {
   await document.fonts.ready;
 
   const W = 1080;
   const H = 1350;
   const PAD = 52;
-  const IW = W - PAD * 2; // inner width
+  const IW = W - PAD * 2;
+
+  // Circulus palette
+  const BONE = '#E9E3D5';
+  const NEAR_BLACK = '#16130F';
+  const ORANGE = '#E14A1E';
 
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d')!;
 
-  // ── Background ──────────────────────────────────────────
-  ctx.fillStyle = '#111318';
+  // Background — bone
+  ctx.fillStyle = BONE;
   ctx.fillRect(0, 0, W, H);
 
-  // Halftone dots
-  ctx.fillStyle = 'rgba(255,255,255,0.04)';
-  for (let x = 14; x < W; x += 20) {
-    for (let y = 14; y < H; y += 20) {
-      ctx.beginPath();
-      ctx.arc(x, y, 1.8, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
+  // Left vertical orange bar
+  ctx.fillStyle = ORANGE;
+  ctx.fillRect(0, 0, 8, H);
 
-  // ── Top bar ──────────────────────────────────────────────
-  ctx.fillStyle = '#FFE000';
-  ctx.fillRect(0, 0, W, 84);
-  ctx.fillStyle = '#0D0D0D';
-  ctx.font = `bold 46px Bangers, Impact, sans-serif`;
+  // Header
+  const headerY = 52;
+  ctx.fillStyle = NEAR_BLACK;
+  ctx.font = `700 52px "Zilla Slab", Georgia, serif`;
   ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('UNSUCK AT PHOTOGRAPHY', PAD, 42);
+  ctx.textBaseline = 'top';
+  ctx.fillText('UNSUCK AT PHOTOGRAPHY', PAD + 16, headerY);
 
-  // ── Photo ────────────────────────────────────────────────
-  const photoY = 100;
-  const photoH = 456;
+  // Dotted rule
+  ctx.strokeStyle = `rgba(22,19,15,0.25)`;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([4, 6]);
+  ctx.beginPath();
+  ctx.moveTo(PAD, headerY + 70);
+  ctx.lineTo(W - PAD, headerY + 70);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Photo
+  const photoY = headerY + 88;
+  const photoH = 480;
   const photoW = IW;
 
-  // Load image
   const img = new Image();
   img.crossOrigin = 'anonymous';
   img.src = imageUrl;
   await new Promise<void>((res) => { img.onload = () => res(); img.onerror = () => res(); });
-
-  // Border (4px light)
-  ctx.fillStyle = '#C8C5B8';
-  ctx.fillRect(PAD - 4, photoY - 4, photoW + 8, photoH + 8);
 
   if (img.complete && img.naturalWidth > 0) {
     const scale = Math.max(photoW / img.naturalWidth, photoH / img.naturalHeight);
@@ -124,161 +114,115 @@ export async function generateShareCard(imageUrl: string, data: ShareData): Prom
     ctx.restore();
   }
 
-  // Score badge — bottom-right corner of photo
-  const bW = 164, bH = 64;
+  // Score badge — bottom right of photo
+  const bW = 180, bH = 68;
   const bX = PAD + photoW - bW;
   const bY = photoY + photoH - bH;
-  ctx.fillStyle = '#FFE000';
+  ctx.fillStyle = NEAR_BLACK;
   ctx.fillRect(bX, bY, bW, bH);
-  ctx.fillStyle = '#0D0D0D';
-  ctx.font = `bold 46px Bangers, Impact, sans-serif`;
+  ctx.fillStyle = ORANGE;
+  ctx.font = `700 44px "Zilla Slab", Georgia, serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(`${data.overallScore.toFixed(1)} / 10`, bX + bW / 2, bY + bH / 2);
 
-  // ── Roast panel ──────────────────────────────────────────
-  const roastY = photoY + photoH + 20;
-  const roastH = 192;
-
-  ctx.fillStyle = '#1E1F2A';
-  ctx.fillRect(PAD, roastY, photoW, roastH);
-  ctx.strokeStyle = '#3A3B4A';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(PAD, roastY, photoW, roastH);
-
-  // Quote mark
-  ctx.fillStyle = '#FFE000';
-  ctx.font = `bold 52px Bangers, Impact, sans-serif`;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillText('"', PAD + 16, roastY + 10);
-
-  ctx.fillStyle = '#E8E5D8';
-  ctx.font = `600 28px Nunito, Arial, sans-serif`;
-  ctx.textBaseline = 'top';
-  drawWrapped(ctx, data.roastLine, PAD + 20, roastY + 52, photoW - 40, 40, 3);
-
-  // ── Stats section ─────────────────────────────────────────
-  const statsY = roastY + roastH + 28;
-
-  ctx.fillStyle = '#C8C5B8';
-  ctx.font = `bold 30px Bangers, Impact, sans-serif`;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('SHOT BREAKDOWN', PAD, statsY + 14);
-
-  // Horizontal rule
-  ctx.fillStyle = 'rgba(200,197,184,0.15)';
-  ctx.fillRect(PAD + 270, statsY + 14, IW - 270, 2);
-
-  const statRows: { label: string; pct: number; valueStr: string; color: string }[] = [
-    {
-      label: 'COMPOSITION',
-      pct: data.compositionScore / 10,
-      valueStr: `${data.compositionScore.toFixed(1)}`,
-      color: '#64B5F6',
-    },
-    {
-      label: 'EXPOSURE',
-      pct: data.exposureLabel === 'good' ? 0.9 : data.exposureLabel === 'unknown' ? 0.5 : 0.3,
-      valueStr: data.exposureLabel.toUpperCase(),
-      color: data.exposureLabel === 'good' ? '#6DCF72' : data.exposureLabel === 'unknown' ? '#FFE000' : '#FF5252',
-    },
-    {
-      label: 'COLOR MOOD',
-      pct: 1,
-      valueStr: data.colorMood.toUpperCase(),
-      color: '#FF9A6C',
-    },
-  ];
-
-  const rowH = 46;
-  const barLabelW = 210;
-  const barTrackX = PAD + barLabelW;
-  const barTrackW = IW - barLabelW - 160;
-  const barValX = barTrackX + barTrackW + 16;
-
-  statRows.forEach((row, i) => {
-    const ry = statsY + 38 + i * rowH;
-    const midY = ry + 14;
-
-    ctx.fillStyle = 'rgba(200,197,184,0.55)';
-    ctx.font = `400 22px Nunito, Arial, sans-serif`;
+  // Persona badge
+  if (data.personaLabel) {
+    ctx.fillStyle = `rgba(22,19,15,0.08)`;
+    ctx.fillRect(PAD, bY, bX - PAD - 8, bH);
+    ctx.fillStyle = ORANGE;
+    ctx.font = `600 20px "Archivo", Arial, sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(row.label, PAD, midY);
+    ctx.fillText(`● ${data.personaLabel.toUpperCase()}`, PAD + 12, bY + bH / 2);
+  }
 
-    if (row.label !== 'COLOR MOOD') {
-      bar(ctx, barTrackX, midY - 8, barTrackW, 16, row.pct, 'rgba(255,255,255,0.08)', row.color);
-    }
+  // Dotted rule
+  const divY = photoY + photoH + 32;
+  ctx.strokeStyle = `rgba(22,19,15,0.2)`;
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([4, 6]);
+  ctx.beginPath();
+  ctx.moveTo(PAD, divY);
+  ctx.lineTo(W - PAD, divY);
+  ctx.stroke();
+  ctx.setLineDash([]);
 
-    ctx.fillStyle = row.color;
-    ctx.font = `bold 22px Bangers, Impact, sans-serif`;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(row.valueStr, barValX, midY);
-  });
-
-  // ── Improvements ─────────────────────────────────────────
-  const impHeaderY = statsY + 38 + statRows.length * rowH + 20;
-
-  ctx.fillStyle = '#C8C5B8';
-  ctx.font = `bold 30px Bangers, Impact, sans-serif`;
+  // Roast line
+  const roastY = divY + 28;
+  ctx.fillStyle = NEAR_BLACK;
+  ctx.font = `italic 700 32px "Zilla Slab", Georgia, serif`;
   ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('HOW TO FIX IT', PAD, impHeaderY + 14);
+  ctx.textBaseline = 'top';
+  ctx.fillText('“', PAD, roastY);
+  ctx.font = `italic 400 28px "Zilla Slab", Georgia, serif`;
+  const roastEndY = drawWrapped(ctx, data.roastLine, PAD + 28, roastY + 4, IW - 40, 42, 3);
 
-  ctx.fillStyle = 'rgba(200,197,184,0.15)';
-  ctx.fillRect(PAD + 230, impHeaderY + 14, IW - 230, 2);
+  // Dotted rule
+  const div2Y = roastEndY + 24;
+  ctx.strokeStyle = `rgba(22,19,15,0.2)`;
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([4, 6]);
+  ctx.beginPath();
+  ctx.moveTo(PAD, div2Y);
+  ctx.lineTo(W - PAD, div2Y);
+  ctx.stroke();
+  ctx.setLineDash([]);
 
-  let impCurY = impHeaderY + 38;
+  // Fixes header
+  ctx.fillStyle = `rgba(22,19,15,0.4)`;
+  ctx.font = `600 22px "Archivo", Arial, sans-serif`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText('YOUR FIXES', PAD, div2Y + 28);
+
+  // Fix items
+  let fixY = div2Y + 60;
   const impItems = data.improvements.slice(0, 3);
 
   impItems.forEach((item, i) => {
-    const badgeSize = 36;
-    const badgeY = impCurY + 2;
+    const num = String(i + 1).padStart(2, '0');
 
-    // Badge
-    ctx.fillStyle = '#FFE000';
-    ctx.fillRect(PAD, badgeY, badgeSize, badgeSize);
-    ctx.fillStyle = '#0D0D0D';
-    ctx.font = `bold 24px Bangers, Impact, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`${i + 1}`, PAD + badgeSize / 2, badgeY + badgeSize / 2);
-
-    const textX = PAD + badgeSize + 14;
-    const textW = IW - badgeSize - 14;
-
-    // Observation line (dimmer)
-    ctx.fillStyle = 'rgba(200,197,184,0.50)';
-    ctx.font = `400 20px Nunito, Arial, sans-serif`;
+    ctx.fillStyle = ORANGE;
+    ctx.font = `700 32px "Zilla Slab", Georgia, serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    drawWrapped(ctx, item.observation, textX, impCurY, textW, 26, 1);
+    ctx.fillText(num, PAD, fixY);
 
-    // Fix line (bright, bold)
-    ctx.fillStyle = 'rgba(232,229,216,0.92)';
-    ctx.font = `600 23px Nunito, Arial, sans-serif`;
-    const endY = drawWrapped(ctx, item.fix, textX, impCurY + 28, textW, 30, 2);
-    impCurY = Math.max(endY + 12, impCurY + 72);
+    const textX = PAD + 52;
+    const textW = IW - 52;
+
+    ctx.fillStyle = `rgba(22,19,15,0.4)`;
+    ctx.font = `400 20px "Archivo", Arial, sans-serif`;
+    drawWrapped(ctx, item.observation, textX, fixY, textW, 28, 1);
+
+    ctx.fillStyle = NEAR_BLACK;
+    ctx.font = `600 22px "Archivo", Arial, sans-serif`;
+    const endY = drawWrapped(ctx, item.fix, textX, fixY + 30, textW, 32, 2);
+    fixY = Math.max(endY + 20, fixY + 90);
   });
 
-  // ── Footer ───────────────────────────────────────────────
-  const footerY = H - 68;
-  ctx.fillStyle = 'rgba(200,197,184,0.12)';
-  ctx.fillRect(PAD, footerY, IW, 1);
+  // Footer
+  const footerY = H - 72;
+  ctx.strokeStyle = `rgba(22,19,15,0.15)`;
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 6]);
+  ctx.beginPath();
+  ctx.moveTo(PAD, footerY);
+  ctx.lineTo(W - PAD, footerY);
+  ctx.stroke();
+  ctx.setLineDash([]);
 
-  ctx.fillStyle = '#FFE000';
-  ctx.font = `bold 26px Bangers, Impact, sans-serif`;
+  ctx.fillStyle = ORANGE;
+  ctx.font = `700 24px "Zilla Slab", Georgia, serif`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText('unsuck-at-photography.vercel.app', PAD, footerY + 34);
+  ctx.fillText('unsuck-at-photography.vercel.app', PAD, footerY + 36);
 
-  ctx.fillStyle = 'rgba(200,197,184,0.35)';
-  ctx.font = `400 22px Nunito, Arial, sans-serif`;
+  ctx.fillStyle = `rgba(22,19,15,0.3)`;
+  ctx.font = `400 20px "Archivo", Arial, sans-serif`;
   ctx.textAlign = 'right';
-  ctx.fillText('Roast your shots. Improve your eye.', W - PAD, footerY + 34);
+  ctx.fillText('Roast your shots. Improve your eye.', W - PAD, footerY + 36);
 
   return new Promise((resolve) => {
     canvas.toBlob(

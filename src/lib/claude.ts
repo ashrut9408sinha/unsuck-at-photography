@@ -1,7 +1,15 @@
-import { GoogleGenerativeAI, Part } from '@google/generative-ai';
-import { ImageAnalysis, PatternReport, ExifData, ColorInfo, BrightnessZone } from '@/types';
+import { GoogleGenerativeAI, Part, GenerationConfig, UsageMetadata } from '@google/generative-ai';
+import { ImageAnalysis, PatternReport, ExifData, ColorInfo, BrightnessZone, Intent, PersonaId, TriageResult, TriageQuestion, BattleMetric, BattleVerdict, MatchMode, SkillScores } from '@/types';
+import { getPersona } from '@/lib/personas';
 
 const genAI = new GoogleGenerativeAI(process.env.GOOGLE_API_KEY!);
+
+// The full photo critique gets the strongest model (needs a billed key — Pro has no free tier).
+// Battle/compare judging stays on Flash so verdicts come back fast.
+const CRITIQUE_MODEL = process.env.CRITIQUE_MODEL || 'gemini-3.1-pro-preview';
+const JUDGE_MODEL = process.env.JUDGE_MODEL || 'gemini-2.5-flash';
+const PATTERNS_MODEL = 'gemini-2.5-flash';
+const TRIAGE_MODEL = 'gemini-2.5-flash';
 
 function describeBrightnessZones(zones: BrightnessZone[]): string {
   if (!zones.length) return '';
@@ -35,18 +43,61 @@ function isRetryableError(err: unknown): boolean {
   return /\b(429|5\d\d|timeout|timed out|network|fetch failed|econnreset|etimedout)\b/.test(msg);
 }
 
+// Daily/minute quota on the Gemini key — retrying won't help, tell the user instead
+export function isQuotaError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const status = 'status' in err ? err.status : undefined;
+  const msg = 'message' in err && typeof err.message === 'string' ? err.message.toLowerCase() : '';
+  return status === 429 || msg.includes('quota');
+}
+
 async function withRetry<T>(fn: () => Promise<T>, retries = 2): Promise<T> {
   let attempt = 0;
   while (true) {
     try {
       return await fn();
     } catch (err) {
-      if (attempt >= retries || !isRetryableError(err)) throw err;
+      if (attempt >= retries || !isRetryableError(err) || isQuotaError(err)) throw err;
       const delay = 500 * Math.pow(2, attempt);
       await new Promise(r => setTimeout(r, delay));
       attempt++;
     }
   }
+}
+
+type Thinking = 'off' | 'low';
+
+// 2.5 models take a thinking token budget (0 = off); Gemini 3 takes a level and can't go fully off
+function thinkingConfig(model: string, thinking: Thinking) {
+  return model.startsWith('gemini-2.5')
+    ? { thinkingBudget: thinking === 'off' ? 0 : 1024 }
+    : { thinkingLevel: 'low' };
+}
+
+// Every Gemini call goes through here: JSON output, a per-job thinking level, and a timing log
+// ([ai] label model ms + token counts) so we can see where the wait goes.
+async function generate(
+  label: string,
+  modelName: string,
+  systemInstruction: string,
+  thinking: Thinking,
+  content: string | Part[],
+  retries = 2
+): Promise<string> {
+  const model = genAI.getGenerativeModel({
+    model: modelName,
+    systemInstruction,
+    // The old SDK doesn't type thinkingConfig, but passes it through to the API
+    generationConfig: {
+      responseMimeType: 'application/json',
+      thinkingConfig: thinkingConfig(modelName, thinking),
+    } as GenerationConfig,
+  });
+  const started = Date.now();
+  const result = await withRetry(() => model.generateContent(content), retries);
+  const u = result.response.usageMetadata as (UsageMetadata & { thoughtsTokenCount?: number }) | undefined;
+  console.log(`[ai] ${label} ${modelName} ${Date.now() - started}ms in=${u?.promptTokenCount ?? '?'} out=${u?.candidatesTokenCount ?? '?'} thinking=${u?.thoughtsTokenCount ?? 0}`);
+  return result.response.text();
 }
 
 function repairJson(text: string): string {
@@ -202,11 +253,23 @@ Return ONLY valid JSON, no markdown:
   ]
 }`;
 
+function describeIntent(intent?: Intent): string {
+  if (!intent?.answers?.length) return '';
+  const bullets = intent.answers
+    .filter(a => a.question && a.answer)
+    .map(a => `- Q: ${a.question}\n  A: ${a.answer}`)
+    .join('\n');
+  if (!bullets) return '';
+  return `PHOTOGRAPHER CLARIFIED — we asked them a few things about this shot before critiquing. Use their answers to judge intent-vs-execution. If they say a choice was intentional, don't flag it as a mistake; instead judge whether it works. If they say something was unintended, treat it as an issue to fix.\n${bullets}\n`;
+}
+
 export async function analyzeImage(
   base64: string,
   exif: ExifData,
   colors: ColorInfo,
-  fileName: string
+  fileName: string,
+  persona?: PersonaId,
+  intent?: Intent
 ): Promise<ImageAnalysis> {
   const exifDesc = exif.hasExif
     ? `Camera: ${exif.camera || 'Unknown'}${exif.lens ? `, Lens: ${exif.lens}` : ''}. Settings: ISO ${exif.iso || '?'}, Shutter ${exif.shutterSpeed || '?'}, Aperture f/${exif.aperture || '?'}${exif.focalLength ? `, Focal length ${exif.focalLength}mm` : ''}.`
@@ -215,21 +278,20 @@ export async function analyzeImage(
   const zoneDesc = describeBrightnessZones(colors.brightnessZones ?? []);
   const colorDesc = `Dominant color palette: ${colors.dominant.join(', ')}. Color harmony type: ${colors.harmony}. Average saturation level: ${Math.round(colors.saturation * 100)}%. Blown highlights: ${Math.round(colors.highlightRatio * 100)}% of pixels. ${zoneDesc}`;
 
-  const model = genAI.getGenerativeModel({
-    model: 'gemini-2.5-flash',
-    systemInstruction: ANALYSIS_SYSTEM_PROMPT,
-  });
+  const personaDef = getPersona(persona);
+  const systemInstruction = `${personaDef.systemPreamble}\n\n${ANALYSIS_SYSTEM_PROMPT}`;
+  const intentBlock = describeIntent(intent);
 
   const imagePart: Part = {
     inlineData: { mimeType: 'image/jpeg', data: base64 },
   };
 
   const textPart: Part = {
-    text: `Analyze this photo.\nFile: ${fileName}\n${exifDesc}\n${colorDesc}\n\nReturn the JSON.`,
+    text: `Analyze this photo.\nFile: ${fileName}\n${exifDesc}\n${colorDesc}\n${intentBlock ? '\n' + intentBlock : ''}\nReturn the JSON.`,
   };
 
-  const result = await withRetry(() => model.generateContent([imagePart, textPart]));
-  const text = result.response.text();
+  // Gemini 3 Pro thinks at length by default (~25s/photo); 'low' was ~8s with a still-specific critique
+  const text = await generate('critique', CRITIQUE_MODEL, systemInstruction, 'low', [imagePart, textPart]);
   const parsed = safeParse(text);
 
   if (!parsed) {
@@ -276,16 +338,10 @@ export async function analyzePatterns(analyses: ImageAnalysis[]): Promise<Patter
     improvements: a.improvements,
   }));
 
-  const model = genAI.getGenerativeModel({
-    model: 'gemini-2.5-flash',
-    systemInstruction: PATTERNS_SYSTEM_PROMPT,
-  });
-
-  const result = await withRetry(() => model.generateContent(
+  const text = await generate(
+    'patterns', PATTERNS_MODEL, PATTERNS_SYSTEM_PROMPT, 'off',
     `Here are the analyses for ${analyses.length} photos from the same photographer:\n\n${JSON.stringify(summary, null, 2)}\n\nFind patterns and return the JSON report.`
-  ));
-
-  const text = result.response.text();
+  );
   const parsed = safeParse(text);
 
   if (!parsed) {
@@ -306,5 +362,186 @@ export async function analyzePatterns(analyses: ImageAnalysis[]): Promise<Patter
     styleTendencies: Array.isArray(parsed.styleTendencies) ? parsed.styleTendencies : [],
     scores: (parsed.scores as PatternReport['scores']) ?? { composition: 5, exposure: 5, color: 5, sharpness: 5, creativity: 5 },
     top3DrillItems: Array.isArray(parsed.top3DrillItems) ? parsed.top3DrillItems : ['Keep practicing!'],
+  };
+}
+
+const TRIAGE_SYSTEM_PROMPT = `You are a photography coach about to critique a photo. BEFORE you critique, decide whether you genuinely need to clarify the photographer's intent. Most photos don't need any questions — return an empty list.
+
+Only ask a question if something SPECIFIC in the photo is genuinely ambiguous and the answer would materially change your critique. Ambiguity means: this element could be an intentional creative choice OR an unintentional mistake, and you can't tell just by looking.
+
+STRONG signals worth asking about (only if you actually see them in the photo):
+- Heavy grain / noise (film look vs. bad ISO?)
+- Strong motion blur on the subject (intentional movement vs. shake?)
+- Very shallow depth of field where a background element is sharp instead of the apparent subject (misfocused vs. deliberate subversion?)
+- Extreme underexposure / overexposure that could be mood OR mistake
+- Multiple competing subjects with no clear hierarchy
+- Off-color cast / heavy tint (creative grade vs. bad white balance?)
+- Unusual crop (Dutch angle, extreme aspect) that could be style OR accident
+- Empty / negative-space-heavy frame (minimal composition vs. bad framing?)
+
+FORBIDDEN — never ask these:
+- "What were you going for?" / "What mood did you want?" (too open, not tied to what you see)
+- "Who is the subject?" unless there are literally multiple equally-weighted candidates
+- Anything answerable by just looking harder at the photo
+- Anything about camera/gear
+- More than 3 questions total (hard cap)
+
+Return ONLY valid JSON, no markdown fences:
+{
+  "questions": [
+    {
+      "text": "<one specific question, 8-15 words, conversational tone, references what you see>",
+      "options": ["<2-4 plain-English answers, each 2-8 words>"]
+    }
+  ]
+}
+
+Prefer 0 questions when the photo is clear. 1 question is normal. 2 questions is fine when there are two independent ambiguities. 3 questions is the absolute maximum — only when the photo genuinely has three distinct intent-ambiguous elements (e.g. heavy grain AND motion blur AND unclear subject). Never ask 3 questions to pad; when in doubt, drop the weakest one.`;
+
+export async function triagePhoto(base64: string): Promise<TriageResult> {
+  const imagePart: Part = {
+    inlineData: { mimeType: 'image/jpeg', data: base64 },
+  };
+
+  const textPart: Part = {
+    text: 'Look at this photo. Return the JSON — an empty questions array if nothing is genuinely ambiguous.',
+  };
+
+  try {
+    const text = await generate('triage', TRIAGE_MODEL, TRIAGE_SYSTEM_PROMPT, 'off', [imagePart, textPart], 1);
+    const parsed = safeParse(text);
+    if (!parsed) return { questions: [] };
+
+    const raw = Array.isArray(parsed.questions) ? parsed.questions : [];
+    const questions: TriageQuestion[] = raw
+      .filter((q): q is Record<string, unknown> => !!q && typeof q === 'object')
+      .map(q => {
+        const text = typeof q.text === 'string' ? q.text.trim() : '';
+        const options = Array.isArray(q.options)
+          ? q.options.filter((o): o is string => typeof o === 'string' && o.trim().length > 0).map(o => o.trim())
+          : [];
+        return { text, options };
+      })
+      .filter(q => q.text && q.options.length >= 2)
+      .slice(0, 3);
+
+    return { questions };
+  } catch (err) {
+    console.error('[triage] failed:', err);
+    return { questions: [] };
+  };
+}
+
+// Shared by battle and compare. Scores are absolute photo quality — never bent by the
+// round's metric — because they feed each player's long-running stats pentagon.
+const PAIR_SCORES_SCHEMA = `  "fixA": <one specific next-time fix for Photo A, naming what to change, under 20 words>,
+  "fixB": <one specific next-time fix for Photo B, naming what to change, under 20 words>,
+  "microScores": {
+    "composition": [<A 1-10>, <B 1-10>],
+    "exposure": [<A 1-10>, <B 1-10>],
+    "color": [<A 1-10>, <B 1-10>],
+    "sharpness": [<A 1-10>, <B 1-10>],
+    "creativity": [<A 1-10>, <B 1-10>]
+  }
+  (microScores rate each photo's absolute quality on that skill, independent of who wins — even when the round rewards the worse photo, score honestly)
+  (All text fields are plain text — no markdown, no asterisks)`;
+
+const BATTLE_SYSTEM_PROMPT = `You are judging a head-to-head photo battle between two photographers. Photo A is the first image, Photo B is the second image.
+
+Declare one winner. There MUST be a winner — no ties. If it's genuinely close, pick the better one and name exactly why.
+
+Rules:
+- Be specific. Name what you actually see in each photo — a shadow, a background element, framing choice, timing.
+- Keep verdict under 40 words. Keep each roast under 25 words.
+- Same tone as your persona — funny, direct, not corporate.
+- NEVER be generic. Name a specific visible element.
+
+Return ONLY valid JSON, no markdown fences:
+{
+  "winner": "A" or "B",
+  "verdict": <1-2 sentences naming the specific reason the winner beats the loser>,
+  "roastA": <one punchy sentence naming Photo A's most glaring specific flaw>,
+  "roastB": <one punchy sentence naming Photo B's most glaring specific flaw>,
+${PAIR_SCORES_SCHEMA}
+}`;
+
+const COMPARE_SYSTEM_PROMPT = `You are helping one photographer choose between two of their own shots. Photo A is the first image, Photo B is the second.
+
+Pick the one they should post. There MUST be a pick — no ties. If it's close, pick one and name exactly why.
+
+Rules:
+- Be specific. Name what you actually see — a shadow, a background element, framing, timing, expression.
+- Keep verdict under 40 words.
+- Same tone as your persona — friendly, direct, not corporate.
+- NEVER be generic. Name a specific visible element.
+- In verdict and fixes, call them "shot 1" (Photo A) and "shot 2" (Photo B) — never "Photo A" or "Photo B".
+
+Return ONLY valid JSON, no markdown fences:
+{
+  "winner": "A" or "B",
+  "verdict": <1-2 sentences: why the pick beats the other, naming what you see in both>,
+${PAIR_SCORES_SCHEMA}
+}`;
+
+const METRIC_DESCRIPTIONS: Record<BattleMetric, string> = {
+  composition: 'COMPOSITION — framing, subject placement, rule of thirds, background cleanliness, visual balance. Who has the stronger frame?',
+  vibe: 'VIBE — mood, atmosphere, emotional resonance, color tone. Which photo makes you feel something?',
+  creativity: 'CREATIVITY — originality, interesting perspective, unexpected angle or subject. Who took the more daring shot?',
+  roast: 'ROAST-WORTHINESS — which photo commits more interesting and entertaining mistakes? The more spectacularly flawed photo WINS this round.',
+  goofy: 'GOOFINESS — which photo is sillier? Funny faces, absurd timing, ridiculous poses, accidental comedy. The goofier photo WINS — polish does not matter here.',
+};
+
+const SKILLS: (keyof SkillScores)[] = ['composition', 'exposure', 'color', 'sharpness', 'creativity'];
+
+export async function judgeBattle(
+  base64A: string,
+  base64B: string,
+  metric: BattleMetric,
+  persona: PersonaId,
+  mode: MatchMode = 'battle'
+): Promise<BattleVerdict> {
+  const personaDef = getPersona(persona);
+  const systemInstruction = mode === 'compare'
+    ? `${personaDef.systemPreamble}\n\n${COMPARE_SYSTEM_PROMPT}\n\nWhat matters most to them: ${METRIC_DESCRIPTIONS[metric]}`
+    : `${personaDef.systemPreamble}\n\n${BATTLE_SYSTEM_PROMPT}\n\nToday's battle metric: ${METRIC_DESCRIPTIONS[metric]}`;
+
+  const parts: Part[] = [
+    { inlineData: { mimeType: 'image/jpeg', data: base64A } },
+    { inlineData: { mimeType: 'image/jpeg', data: base64B } },
+    { text: 'Photo A is the first image above, Photo B is the second. Judge them on the given metric and return the JSON verdict.' },
+  ];
+
+  const text = await generate(mode, JUDGE_MODEL, systemInstruction, 'off', parts);
+  const parsed = safeParse(text);
+
+  if (!parsed) {
+    console.error(`[${mode}] unparseable response:`, text.slice(0, 500));
+    return {
+      winner: 'A',
+      verdict: 'The AI struggled to judge this one — but someone had to win.',
+      roastA: mode === 'battle' ? 'Could not analyze Photo A clearly.' : '',
+      roastB: mode === 'battle' ? 'Could not analyze Photo B clearly.' : '',
+      fixA: '',
+      fixB: '',
+      microScores: Object.fromEntries(SKILLS.map(k => [k, [5, 5]])) as BattleVerdict['microScores'],
+    };
+  }
+
+  const ms = parsed.microScores as Record<string, unknown>;
+  const safeScores = (key: string): [number, number] => {
+    const v = ms?.[key];
+    if (Array.isArray(v) && v.length >= 2) return [Number(v[0]) || 5, Number(v[1]) || 5];
+    return [5, 5];
+  };
+  const str = (v: unknown) => (typeof v === 'string' ? v : '');
+
+  return {
+    winner: parsed.winner === 'B' ? 'B' : 'A',
+    verdict: typeof parsed.verdict === 'string' ? parsed.verdict : 'The battle was judged.',
+    roastA: str(parsed.roastA),
+    roastB: str(parsed.roastB),
+    fixA: str(parsed.fixA),
+    fixB: str(parsed.fixB),
+    microScores: Object.fromEntries(SKILLS.map(k => [k, safeScores(k)])) as BattleVerdict['microScores'],
   };
 }

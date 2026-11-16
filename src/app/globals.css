@@ -1,35 +1,32 @@
 @import "tailwindcss";
 
 @theme inline {
-  --color-ink: #0D0D0D;
-  --color-panel: #FFF9E6;
-  --color-halftone: #F0E8D0;
-  --color-blast: #FFE000;
-  --color-danger: #E53935;
+  --color-ink: #16130F;
+  --color-panel: #E9E3D5;
+  --color-halftone: #E9E3D5;
+  --color-blast: #E14A1E;
+  --color-danger: #C0392B;
   --color-good: #2E7D32;
-  --color-mid: #E65100;
+  --color-mid: #E14A1E;
   --color-blue: #1565C0;
 
-  --font-display: var(--font-bangers);
-  --font-body: var(--font-nunito);
+  --font-display: var(--font-zilla-slab);
+  --font-body: var(--font-archivo);
 
-  --shadow-panel: 4px 4px 0px #0D0D0D;
-  --shadow-panel-lg: 6px 6px 0px #0D0D0D;
-  --shadow-burst: 0 0 0 3px #0D0D0D;
+  --shadow-panel: 4px 4px 0px #16130F;
+  --shadow-panel-lg: 6px 6px 0px #16130F;
+  --shadow-burst: 0 0 0 3px #16130F;
 
   --border-width-3: 3px;
 }
 
 body {
-  background-color: var(--color-halftone);
-  background-image: radial-gradient(circle, rgba(13, 13, 13, 0.25) 1.5px, transparent 1.5px);
-  background-size: 14px 14px;
+  background-color: var(--color-panel);
   font-family: var(--font-body), sans-serif;
   color: var(--color-ink);
   min-height: 100dvh;
 }
 
-/* Utility classes for custom properties */
 .shadow-panel {
   box-shadow: var(--shadow-panel);
 }
@@ -47,21 +44,22 @@ body {
 }
 
 .font-display {
-  font-family: var(--font-display), cursive;
-  letter-spacing: 0.03em;
+  font-family: var(--font-display), serif;
 }
 
 .font-body {
   font-family: var(--font-body), sans-serif;
 }
 
-/* Comic panel base */
 .comic-border {
   border: 3px solid var(--color-ink);
   box-shadow: var(--shadow-panel);
 }
 
-/* Prevent iOS tap highlight */
+.dotted-rule {
+  border-bottom: 1.5px dashed rgba(22, 19, 15, 0.3);
+}
+
 * {
   -webkit-tap-highlight-color: transparent;
 }

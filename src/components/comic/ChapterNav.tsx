@@ -13,41 +13,52 @@ export default function ChapterNav({ current, total, onPrev, onNext, onSummary, 
   const isSummary = current === -1;
   const isFirst = current === 0;
   const isLast = current === total - 1;
-  const showStatsBtn = !isSummary && isLast && patternReady;
+
+  if (isSummary) {
+    return (
+      <div className="sticky top-0 z-20 bg-blast px-5 py-3 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <span className="w-[10px] h-[10px] rounded-full bg-ink shrink-0" aria-hidden="true" />
+          <span className="font-display font-bold text-lg text-ink leading-none">unsuck</span>
+        </div>
+        <button
+          onClick={onPrev}
+          className="font-body font-black text-xs text-ink uppercase tracking-widest touch-manipulation active:opacity-60"
+        >
+          ← Back to shots
+        </button>
+      </div>
+    );
+  }
 
   return (
-    <div className="sticky top-0 z-20 bg-blast border-b-3 border-ink flex items-center justify-between px-4 py-2 shadow-panel">
-      <button
-        onClick={onPrev}
-        disabled={isFirst || isSummary}
-        className="font-display text-xl border-3 border-ink bg-panel px-3 py-1 shadow-panel disabled:opacity-30 active:translate-y-px active:shadow-none touch-manipulation"
-      >
-        ◀ PREV
-      </button>
-
-      <div className="font-display text-center text-ink">
-        {isSummary ? (
-          <span className="text-lg">YOUR STATS</span>
-        ) : (
-          <span className="text-lg">SHOT {current + 1} / {total}</span>
-        )}
-      </div>
-
-      <div className="flex gap-2">
-        {showStatsBtn ? (
+    <div className="sticky top-0 z-20 bg-panel px-5 pt-4 pb-3">
+      {/* Ticket rule: SHOT 01 ——— OF 03 › */}
+      <div className="flex items-center gap-2.5">
+        <span className="font-body font-black text-xs tracking-widest text-ink uppercase tabular-nums">
+          SHOT {String(current + 1).padStart(2, '0')}
+        </span>
+        <div className="flex-1 border-t border-ink/40" />
+        <span className="font-body font-black text-xs tracking-widest text-ink/45 uppercase tabular-nums">
+          OF {String(total).padStart(2, '0')}
+        </span>
+        {/* Next / Stats button — circle with › */}
+        {patternReady && isLast ? (
           <button
             onClick={onSummary}
-            className="font-display text-sm border-3 border-ink bg-ink text-blast px-3 py-1 shadow-panel active:translate-y-px active:shadow-none touch-manipulation leading-tight text-center"
+            className="w-8 h-8 rounded-full bg-blast text-ink flex items-center justify-center font-body font-black text-sm touch-manipulation active:opacity-75 ml-1.5"
+            aria-label="See your stats"
           >
-            CHECK YOUR<br />STATS →
+            ›
           </button>
         ) : (
           <button
             onClick={onNext}
-            disabled={isLast || isSummary}
-            className="font-display text-xl border-3 border-ink bg-panel px-3 py-1 shadow-panel disabled:opacity-30 active:translate-y-px active:shadow-none touch-manipulation"
+            disabled={isLast}
+            className="w-8 h-8 rounded-full bg-ink text-panel flex items-center justify-center font-body font-black text-sm disabled:opacity-25 touch-manipulation active:opacity-75 ml-1.5"
+            aria-label="Next photo"
           >
-            NEXT ▶
+            ›
           </button>
         )}
       </div>

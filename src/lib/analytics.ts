@@ -1,7 +1,17 @@
-import { kv } from '@vercel/kv';
+import Redis from 'ioredis';
 
 const DAY_SECONDS = 86400;
 const DAY_TTL = DAY_SECONDS * 90; // 90 days
+
+let _client: Redis | null = null;
+
+function getClient(): Redis {
+  if (!_client) {
+    _client = new Redis(process.env.REDIS_URL!);
+    _client.on('error', (err) => console.error('[redis] connection error:', err));
+  }
+  return _client;
+}
 
 function getDateKey(date: Date = new Date()): string {
   const y = date.getUTCFullYear();
@@ -10,19 +20,23 @@ function getDateKey(date: Date = new Date()): string {
   return `${y}${m}${d}`;
 }
 
+function toNum(val: string | null): number {
+  return val ? parseInt(val, 10) || 0 : 0;
+}
+
 export async function trackPhoto(sessionId: string): Promise<void> {
   try {
+    const redis = getClient();
     const dateKey = getDateKey();
     await Promise.all([
-      kv.incr('stats:photos:total'),
-      kv.incr(`stats:photos:daily:${dateKey}`),
-      kv.expire(`stats:photos:daily:${dateKey}`, DAY_TTL),
-      kv.pfadd('stats:users:all', sessionId),
-      kv.pfadd(`stats:users:daily:${dateKey}`, sessionId),
-      kv.expire(`stats:users:daily:${dateKey}`, DAY_TTL),
+      redis.incr('stats:photos:total'),
+      redis.incr(`stats:photos:daily:${dateKey}`),
+      redis.expire(`stats:photos:daily:${dateKey}`, DAY_TTL),
+      redis.pfadd('stats:users:all', sessionId),
+      redis.pfadd(`stats:users:daily:${dateKey}`, sessionId),
+      redis.expire(`stats:users:daily:${dateKey}`, DAY_TTL),
     ]);
   } catch (err) {
-    // Silently fail — KV not configured or network error
     console.error('[analytics] trackPhoto error:', err);
   }
 }
@@ -32,8 +46,9 @@ export async function trackSession(
   scores: { composition: number; exposure: number; color: number; sharpness: number; creativity: number; overall: number }
 ): Promise<void> {
   try {
+    const redis = getClient();
     const dateKey = getDateKey();
-    const scoreEntry = {
+    const scoreEntry = JSON.stringify({
       ts: Date.now(),
       avgScore: scores.overall,
       composition: scores.composition,
@@ -41,30 +56,29 @@ export async function trackSession(
       color: scores.color,
       sharpness: scores.sharpness,
       creativity: scores.creativity,
-    };
+    });
 
     await Promise.all([
-      kv.incr('stats:sessions:total'),
-      kv.incr(`stats:sessions:daily:${dateKey}`),
-      kv.expire(`stats:sessions:daily:${dateKey}`, DAY_TTL),
-      kv.pfadd('stats:users:all', sessionId),
-      kv.pfadd(`stats:users:daily:${dateKey}`, sessionId),
-      kv.expire(`stats:users:daily:${dateKey}`, DAY_TTL),
-      // Add score to list (capped at 500 entries)
-      kv.lpush('stats:scores:recent', JSON.stringify(scoreEntry)),
-      kv.ltrim('stats:scores:recent', 0, 499),
+      redis.incr('stats:sessions:total'),
+      redis.incr(`stats:sessions:daily:${dateKey}`),
+      redis.expire(`stats:sessions:daily:${dateKey}`, DAY_TTL),
+      redis.pfadd('stats:users:all', sessionId),
+      redis.pfadd(`stats:users:daily:${dateKey}`, sessionId),
+      redis.expire(`stats:users:daily:${dateKey}`, DAY_TTL),
+      redis.lpush('stats:scores:recent', scoreEntry),
+      redis.ltrim('stats:scores:recent', 0, 499),
     ]);
   } catch (err) {
-    // Silently fail
     console.error('[analytics] trackSession error:', err);
   }
 }
 
 export async function trackError(sessionId: string): Promise<void> {
   try {
+    const redis = getClient();
     await Promise.all([
-      kv.incr('stats:errors:total'),
-      kv.pfadd('stats:users:all', sessionId),
+      redis.incr('stats:errors:total'),
+      redis.pfadd('stats:users:all', sessionId),
     ]);
   } catch (err) {
     console.error('[analytics] trackError error:', err);
@@ -92,42 +106,37 @@ export interface Stats {
 
 export async function getStats(): Promise<Stats> {
   try {
+    const redis = getClient();
     const today = getDateKey();
     const todayDate = new Date();
     const last7Days: Array<{ date: string; photos: number; sessions: number; users: number }> = [];
 
-    // Get total counters
-    const totalPhotos = ((await kv.get<number>('stats:photos:total')) ?? 0) as number;
-    const totalSessions = ((await kv.get<number>('stats:sessions:total')) ?? 0) as number;
-    const totalErrors = ((await kv.get<number>('stats:errors:total')) ?? 0) as number;
-    const uniqueUsers = ((await kv.pfcount('stats:users:all')) ?? 0) as number;
+    const [totalPhotos, totalSessions, totalErrors, uniqueUsers, todayPhotos, todaySessions, todayUsers] =
+      await Promise.all([
+        redis.get('stats:photos:total').then(toNum),
+        redis.get('stats:sessions:total').then(toNum),
+        redis.get('stats:errors:total').then(toNum),
+        redis.pfcount('stats:users:all'),
+        redis.get(`stats:photos:daily:${today}`).then(toNum),
+        redis.get(`stats:sessions:daily:${today}`).then(toNum),
+        redis.pfcount(`stats:users:daily:${today}`),
+      ]);
 
-    // Get today's stats
-    const todayPhotos = ((await kv.get<number>(`stats:photos:daily:${today}`)) ?? 0) as number;
-    const todaySessions = ((await kv.get<number>(`stats:sessions:daily:${today}`)) ?? 0) as number;
-    const todayUsers = ((await kv.pfcount(`stats:users:daily:${today}`)) ?? 0) as number;
-
-    // Get last 7 days
     for (let i = 6; i >= 0; i--) {
       const date = new Date(todayDate);
       date.setUTCDate(date.getUTCDate() - i);
       const dateKey = getDateKey(date);
-      const photos = ((await kv.get<number>(`stats:photos:daily:${dateKey}`)) ?? 0) as number;
-      const sessions = ((await kv.get<number>(`stats:sessions:daily:${dateKey}`)) ?? 0) as number;
-      const users = ((await kv.pfcount(`stats:users:daily:${dateKey}`)) ?? 0) as number;
-      last7Days.push({ date: dateKey, photos, sessions, users });
+      const [photos, sessions, users] = await Promise.all([
+        redis.get(`stats:photos:daily:${dateKey}`).then(toNum),
+        redis.get(`stats:sessions:daily:${dateKey}`).then(toNum),
+        redis.pfcount(`stats:users:daily:${dateKey}`),
+      ]);
+      last7Days.push({ date: dateKey, photos, sessions, users: Number(users) });
     }
 
-    // Get recent scores and compute averages
-    const recentScoresRaw = (await kv.lrange('stats:scores:recent', 0, 499)) ?? [];
+    const recentScoresRaw = await redis.lrange('stats:scores:recent', 0, 499);
     const recentScores = recentScoresRaw
-      .map((s) => {
-        try {
-          return JSON.parse(s);
-        } catch {
-          return null;
-        }
-      })
+      .map((s) => { try { return JSON.parse(s); } catch { return null; } })
       .filter(Boolean);
 
     let avgScore = 0;
@@ -138,22 +147,22 @@ export async function getStats(): Promise<Stats> {
     let creativityAvg = 0;
 
     if (recentScores.length > 0) {
-      avgScore = recentScores.reduce((sum, s) => sum + s.avgScore, 0) / recentScores.length;
-      compositionAvg = recentScores.reduce((sum, s) => sum + s.composition, 0) / recentScores.length;
-      exposureAvg = recentScores.reduce((sum, s) => sum + s.exposure, 0) / recentScores.length;
-      colorAvg = recentScores.reduce((sum, s) => sum + s.color, 0) / recentScores.length;
-      sharpnessAvg = recentScores.reduce((sum, s) => sum + s.sharpness, 0) / recentScores.length;
-      creativityAvg = recentScores.reduce((sum, s) => sum + s.creativity, 0) / recentScores.length;
+      avgScore = recentScores.reduce((sum: number, s: { avgScore: number }) => sum + s.avgScore, 0) / recentScores.length;
+      compositionAvg = recentScores.reduce((sum: number, s: { composition: number }) => sum + s.composition, 0) / recentScores.length;
+      exposureAvg = recentScores.reduce((sum: number, s: { exposure: number }) => sum + s.exposure, 0) / recentScores.length;
+      colorAvg = recentScores.reduce((sum: number, s: { color: number }) => sum + s.color, 0) / recentScores.length;
+      sharpnessAvg = recentScores.reduce((sum: number, s: { sharpness: number }) => sum + s.sharpness, 0) / recentScores.length;
+      creativityAvg = recentScores.reduce((sum: number, s: { creativity: number }) => sum + s.creativity, 0) / recentScores.length;
     }
 
     return {
       totalPhotos,
       totalSessions,
       totalErrors,
-      uniqueUsers,
+      uniqueUsers: Number(uniqueUsers),
       todayPhotos,
       todaySessions,
-      todayUsers,
+      todayUsers: Number(todayUsers),
       last7Days,
       avgScore,
       scoreDistribution: {

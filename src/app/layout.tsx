@@ -1,20 +1,20 @@
 import type { Metadata, Viewport } from 'next';
-import { Bangers, Nunito } from 'next/font/google';
+import { Zilla_Slab, Archivo } from 'next/font/google';
 import { Analytics } from '@vercel/analytics/react';
 import { AnalysisProvider } from '@/context/AnalysisContext';
 import './globals.css';
 
-const bangers = Bangers({
-  weight: '400',
+const zillaSlab = Zilla_Slab({
+  weight: ['400', '700'],
   subsets: ['latin'],
-  variable: '--font-bangers',
+  variable: '--font-zilla-slab',
   display: 'swap',
 });
 
-const nunito = Nunito({
-  weight: ['400', '600', '700', '800'],
+const archivo = Archivo({
+  weight: ['400', '600', '700', '800', '900'],
   subsets: ['latin'],
-  variable: '--font-nunito',
+  variable: '--font-archivo',
   display: 'swap',
 });
 
@@ -33,12 +33,12 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
-  themeColor: '#FFE000',
+  themeColor: '#E14A1E',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${bangers.variable} ${nunito.variable}`}>
+    <html lang="en" className={`${zillaSlab.variable} ${archivo.variable}`}>
       <body>
         <AnalysisProvider>
           <main className="max-w-lg mx-auto min-h-dvh">

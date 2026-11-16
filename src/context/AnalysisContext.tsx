@@ -1,10 +1,10 @@
 'use client';
 
 import React, { createContext, useContext, useReducer, useCallback } from 'react';
-import { UploadedImage, ImageAnalysis, PatternReport, ImageProcessingState } from '@/types';
+import { UploadedImage, ImageAnalysis, PatternReport, ImageProcessingState, Intent, PersonaId } from '@/types';
 import { extractExif } from '@/lib/exif';
 import { analyzeColors, resizeImageToBase64 } from '@/lib/colorAnalysis';
-import { saveSession, getPreviousSession, ProgressComparison, compareWithPrevious } from '@/lib/storage';
+import { saveSession, getLatestSession, ProgressComparison, compareWithPrevious } from '@/lib/storage';
 import { Session } from '@/types';
 
 interface AnalysisState {
@@ -18,6 +18,8 @@ interface AnalysisState {
   progressComparison: ProgressComparison | null;
   currentChapter: number;
   sessionId: string;
+  persona: PersonaId;
+  intent: Intent | null;
 }
 
 type Action =
@@ -32,6 +34,8 @@ type Action =
   | { type: 'SET_CHAPTER'; chapter: number }
   | { type: 'SET_PREVIOUS_SESSION'; session: Session | null }
   | { type: 'SET_PROGRESS'; comparison: ProgressComparison }
+  | { type: 'SET_PERSONA'; persona: PersonaId }
+  | { type: 'SET_INTENT'; intent: Intent | null }
   | { type: 'RESET' };
 
 const getInitialState = (): AnalysisState => ({
@@ -45,6 +49,8 @@ const getInitialState = (): AnalysisState => ({
   progressComparison: null,
   currentChapter: 0,
   sessionId: crypto.randomUUID(),
+  persona: 'friend',
+  intent: null,
 });
 
 function reducer(state: AnalysisState, action: Action): AnalysisState {
@@ -80,6 +86,10 @@ function reducer(state: AnalysisState, action: Action): AnalysisState {
       return { ...state, previousSession: action.session };
     case 'SET_PROGRESS':
       return { ...state, progressComparison: action.comparison };
+    case 'SET_PERSONA':
+      return { ...state, persona: action.persona };
+    case 'SET_INTENT':
+      return { ...state, intent: action.intent };
     case 'RESET':
       return getInitialState();
     default:
@@ -92,6 +102,8 @@ interface AnalysisContextValue extends AnalysisState {
   removeImage: (id: string) => void;
   startAnalysis: () => Promise<void>;
   setChapter: (chapter: number) => void;
+  setPersona: (persona: PersonaId) => void;
+  setIntent: (intent: Intent | null) => void;
   reset: () => void;
 }
 
@@ -120,7 +132,8 @@ export function AnalysisProvider({ children }: { children: React.ReactNode }) {
 
     dispatch({ type: 'SET_OVERALL_STATUS', status: 'processing' });
 
-    const previousSession = getPreviousSession();
+    // Read before this session is saved, so this is the profile as it was
+    const previousSession = getLatestSession();
     dispatch({ type: 'SET_PREVIOUS_SESSION', session: previousSession });
 
     const analysisPromises = state.images.map(async (image) => {
@@ -130,7 +143,7 @@ export function AnalysisProvider({ children }: { children: React.ReactNode }) {
         const [exif, colors, base64] = await Promise.all([
           extractExif(image.file),
           analyzeColors(image.file),
-          resizeImageToBase64(image.file, 1200),
+          resizeImageToBase64(image.file, 1024),
         ]);
 
         dispatch({ type: 'SET_IMAGE_METADATA', imageId: image.id, exif, colors });
@@ -146,6 +159,8 @@ export function AnalysisProvider({ children }: { children: React.ReactNode }) {
             base64,
             exif,
             colors,
+            persona: state.persona,
+            intent: state.intent ?? undefined,
           }),
         });
 
@@ -203,10 +218,18 @@ export function AnalysisProvider({ children }: { children: React.ReactNode }) {
     }
 
     dispatch({ type: 'SET_OVERALL_STATUS', status: 'done' });
-  }, [state.images]);
+  }, [state.images, state.persona, state.intent, state.sessionId]);
 
   const setChapter = useCallback((chapter: number) => {
     dispatch({ type: 'SET_CHAPTER', chapter });
+  }, []);
+
+  const setPersona = useCallback((persona: PersonaId) => {
+    dispatch({ type: 'SET_PERSONA', persona });
+  }, []);
+
+  const setIntent = useCallback((intent: Intent | null) => {
+    dispatch({ type: 'SET_INTENT', intent });
   }, []);
 
   const reset = useCallback(() => {
@@ -216,7 +239,7 @@ export function AnalysisProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AnalysisContext.Provider
-      value={{ ...state, addImage, removeImage, startAnalysis, setChapter, reset }}
+      value={{ ...state, addImage, removeImage, startAnalysis, setChapter, setPersona, setIntent, reset }}
     >
       {children}
     </AnalysisContext.Provider>

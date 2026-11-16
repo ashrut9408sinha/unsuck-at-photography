@@ -3,12 +3,11 @@
 import { PatternReport } from '@/types';
 import { ProgressComparison, formatTimestamp } from '@/lib/storage';
 import RadarChart from './RadarChart';
-import ComicPanel from '@/components/comic/ComicPanel';
-import { scoreColor } from '@/lib/utils';
 
 interface PatternSummaryProps {
   report: PatternReport;
   progress: ProgressComparison | null;
+  eyebrow?: string;
 }
 
 const SCORE_LABELS: Record<string, string> = {
@@ -19,23 +18,59 @@ const SCORE_LABELS: Record<string, string> = {
   creativity: 'Creativity',
 };
 
+function RingDial({ score }: { score: number }) {
+  const R = 45;
+  const circumference = 2 * Math.PI * R;
+  const pct = Math.min(score / 10, 1);
+  const dashArray = `${circumference * pct} ${circumference}`;
+
+  return (
+    <div className="relative w-[118px] h-[118px] shrink-0">
+      {/* Dark circle background */}
+      <div className="absolute inset-0 rounded-full bg-ink" />
+      <svg
+        viewBox="0 0 118 118"
+        className="absolute inset-0 w-[118px] h-[118px]"
+        aria-label={`Score ${score.toFixed(1)} out of 10`}
+      >
+        <g transform="rotate(-90 59 59)" fill="none">
+          {/* Track */}
+          <circle cx="59" cy="59" r={R} stroke="#E9E3D5" strokeOpacity="0.18" strokeWidth="11" />
+          {/* Progress */}
+          <circle
+            cx="59" cy="59" r={R}
+            stroke="#E14A1E"
+            strokeWidth="11"
+            strokeLinecap="round"
+            strokeDasharray={dashArray}
+          />
+        </g>
+      </svg>
+      {/* Center labels */}
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="font-body font-black text-[9px] tracking-widest text-panel/55 uppercase">SCORE</span>
+        <span className="font-body font-black text-sm text-panel leading-none mt-0.5">/ 10</span>
+      </div>
+    </div>
+  );
+}
+
 function TrendBar({ label, current, previous }: { label: string; current: number; previous: number | null }) {
   const delta = previous !== null ? current - previous : null;
   const improved = delta !== null && delta > 0;
   const declined = delta !== null && delta < 0;
-
   const currentPct = (current / 10) * 100;
   const previousPct = previous !== null ? (previous / 10) * 100 : null;
 
   return (
-    <div className="space-y-1">
+    <div className="space-y-1.5">
       <div className="flex justify-between items-baseline">
         <span className="font-body text-xs text-ink/60">{label}</span>
-        <span className="font-display text-sm flex items-center gap-1">
+        <span className="font-body text-sm flex items-center gap-1.5">
           {previous !== null && (
-            <span className="text-ink/30 text-xs">{previous.toFixed(1)} →</span>
+            <span className="text-ink/25 text-xs">{previous.toFixed(1)} →</span>
           )}
-          <span className={scoreColor(current)}>{current.toFixed(1)}</span>
+          <span className="font-black text-ink">{current.toFixed(1)}</span>
           {delta !== null && delta !== 0 && (
             <span className={`text-xs ${improved ? 'text-good' : 'text-danger'}`}>
               {improved ? `▲+${delta.toFixed(1)}` : `▼${delta.toFixed(1)}`}
@@ -43,22 +78,22 @@ function TrendBar({ label, current, previous }: { label: string; current: number
           )}
         </span>
       </div>
-      <div className="relative h-2.5 bg-ink/10 border border-ink/20 rounded-full overflow-hidden">
+      <div className="relative h-2 bg-ink/8 rounded-full overflow-hidden">
         {previousPct !== null && (
           <div
-            className="absolute top-0 left-0 h-full bg-ink/20 rounded-full"
+            className="absolute top-0 left-0 h-full bg-ink/15 rounded-full"
             style={{ width: `${previousPct}%` }}
           />
         )}
         <div
           className={`absolute top-0 left-0 h-full rounded-full transition-all ${
-            declined ? 'bg-danger/80' : improved ? 'bg-good/80' : 'bg-blast/70'
+            declined ? 'bg-danger/70' : improved ? 'bg-good/70' : 'bg-blast/60'
           }`}
           style={{ width: `${currentPct}%` }}
         />
         {previousPct !== null && (
           <div
-            className="absolute top-0 h-full w-0.5 bg-ink/40"
+            className="absolute top-0 h-full w-px bg-ink/30"
             style={{ left: `${previousPct}%` }}
           />
         )}
@@ -67,7 +102,7 @@ function TrendBar({ label, current, previous }: { label: string; current: number
   );
 }
 
-export default function PatternSummary({ report, progress }: PatternSummaryProps) {
+export default function PatternSummary({ report, progress, eyebrow = 'Session complete' }: PatternSummaryProps) {
   const avgScore =
     Object.values(report.scores).reduce((a, b) => a + b, 0) /
     Object.values(report.scores).length;
@@ -75,130 +110,159 @@ export default function PatternSummary({ report, progress }: PatternSummaryProps
   const keys = Object.keys(report.scores) as (keyof typeof report.scores)[];
 
   return (
-    <div className="space-y-4 pb-8">
-      {/* Header */}
-      <ComicPanel variant="dark" className="text-center">
-        <p className="font-display text-sm text-blast/70 mb-1">SESSION COMPLETE</p>
-        <h1 className="font-display text-4xl text-blast leading-tight">YOUR PHOTOGRAPHER STATS</h1>
-        <p className="font-body text-panel/60 text-sm mt-2">
-          Here&apos;s what we found after roasting your shots
-        </p>
-      </ComicPanel>
+    <div className="space-y-0 -mx-5">
+      {/* Full orange background section */}
+      <div className="bg-blast px-5 pt-6 pb-6">
+        {/* Logo row */}
+        <div className="flex items-center gap-2 mb-1.5">
+          <span className="w-[11px] h-[11px] rounded-full bg-ink shrink-0" aria-hidden="true" />
+          <span className="font-display font-bold text-xl text-ink leading-none">unsuck</span>
+        </div>
 
-      {/* Overall score + trend bars */}
-      <ComicPanel>
-        <div className="flex items-center justify-between mb-4">
+        <p className="font-body font-black text-[11px] tracking-widest text-ink/55 uppercase mb-1.5">
+          {eyebrow}
+        </p>
+        <h1
+          className="font-body font-black text-ink uppercase leading-none mb-5"
+          style={{ fontSize: 38, lineHeight: 0.9 }}
+        >
+          Your stats
+        </h1>
+
+        {/* Score + ring dial row */}
+        <div className="flex items-center justify-between gap-4">
           <div>
-            <p className="font-display text-xs text-ink/40 mb-0.5">OVERALL SCORE</p>
-            <div className={`font-display text-6xl leading-none ${scoreColor(avgScore)}`}>
+            <div
+              className="font-body font-black text-ink leading-none tabular-nums"
+              style={{ fontSize: 80, letterSpacing: '-0.04em', lineHeight: 0.78 }}
+            >
               {avgScore.toFixed(1)}
             </div>
-          </div>
-          {progress && (
-            <div
-              className={`text-right border-l border-ink/20 pl-4 ${
-                progress.trend === 'up' ? 'text-good' : progress.trend === 'down' ? 'text-danger' : 'text-ink/60'
-              }`}
-            >
-              <p className="font-display text-base">
-                {progress.trend === 'up' ? '▲ IMPROVING' : progress.trend === 'down' ? '▼ DROPPED' : '— HOLDING STEADY'}
-              </p>
-              <p className="font-body text-xs text-ink/40 mt-0.5">
+            {progress && (
+              <div className="mt-2.5 inline-block bg-ink text-panel rounded-full px-3 py-1.5">
+                <p className="font-body font-black text-[11px] tracking-wider leading-none">
+                  {progress.trend === 'up'
+                    ? `▲ IMPROVING · WAS ${(avgScore - (Object.values(progress.scoreDeltas).reduce((a,b) => a+b,0)/Object.values(progress.scoreDeltas).length)).toFixed(1)}`
+                    : progress.trend === 'down'
+                      ? '▼ DROPPED'
+                      : '— STEADY'}
+                </p>
+              </div>
+            )}
+            {progress?.previousTimestamp && (
+              <p className="font-body text-[11px] text-ink/50 mt-1.5">
                 vs {formatTimestamp(progress.previousTimestamp)}
               </p>
-            </div>
-          )}
+            )}
+          </div>
+          <RingDial score={avgScore} />
         </div>
 
-        {/* Trend bars */}
-        <div className="space-y-3 border-t border-ink/20 pt-4">
-          {keys.map((key) => {
-            const previousScore = progress
-              ? report.scores[key] - (progress.scoreDeltas[key] ?? 0)
-              : null;
-            return (
-              <TrendBar
-                key={key}
-                label={SCORE_LABELS[key] ?? key}
-                current={report.scores[key]}
-                previous={previousScore}
-              />
-            );
-          })}
+        {/* Pentagon in bone card */}
+        <div className="bg-panel rounded-[20px] p-4 mt-4">
+          <p className="font-body font-black text-sm uppercase text-ink mb-0.5">The shape of you</p>
+          <p className="font-body text-xs text-ink/55 leading-snug mb-2">
+            Five skills, one silhouette. The bigger the shape, the stronger you are.
+          </p>
+          <RadarChart
+            scores={report.scores}
+            before={progress ? Object.fromEntries(
+              keys.map(k => [k, report.scores[k] - (progress.scoreDeltas[k] ?? 0)])
+            ) as typeof report.scores : undefined}
+          />
         </div>
-      </ComicPanel>
 
-      {/* Radar chart */}
-      <ComicPanel>
-        <p className="font-display text-lg text-ink mb-2 text-center">THE BREAKDOWN</p>
-        <RadarChart scores={report.scores} />
-      </ComicPanel>
-
-      {/* Progress resolved/persistent */}
-      {progress && (progress.resolvedIssues.length > 0 || progress.persistentIssues.length > 0) && (
-        <ComicPanel variant={progress.improved ? 'green' : 'blue'}>
-          {progress.resolvedIssues.length > 0 && (
-            <div className="mb-3">
-              <p className="font-display text-sm text-white/80 mb-1">FIXED SINCE LAST TIME ✓</p>
-              {progress.resolvedIssues.map((issue, i) => (
-                <p key={i} className="font-body text-xs text-white/90 mt-1">✓ {issue}</p>
-              ))}
-            </div>
-          )}
-          {progress.persistentIssues.length > 0 && (
-            <div>
-              <p className="font-display text-sm text-white/70 mb-1">STILL HAPPENING ↩</p>
-              {progress.persistentIssues.map((issue, i) => (
-                <p key={i} className="font-body text-xs text-white/80 mt-1">↩ {issue}</p>
-              ))}
-            </div>
-          )}
-        </ComicPanel>
-      )}
-
-      {/* Issues + Strengths */}
-      {(report.recurringIssues.length > 0 || report.recurringStrengths.length > 0) && (
-        <ComicPanel>
-          {report.recurringIssues.length > 0 && (
-            <div className="mb-4">
-              <p className="font-display text-lg text-danger mb-2">KEEPS HAPPENING</p>
-              {report.recurringIssues.map((issue, i) => (
-                <div key={i} className="flex gap-2 items-start mb-1">
-                  <span className="font-display text-danger shrink-0">#{i + 1}</span>
-                  <p className="font-body text-sm text-ink leading-snug">{issue}</p>
-                </div>
-              ))}
-            </div>
-          )}
-          {report.recurringStrengths.length > 0 && (
-            <div>
-              <p className="font-display text-lg text-good mb-2">DOING WELL</p>
-              {report.recurringStrengths.map((s, i) => (
-                <div key={i} className="flex gap-2 items-start mb-1">
-                  <span className="font-display text-good shrink-0">★</span>
-                  <p className="font-body text-sm text-ink leading-snug">{s}</p>
-                </div>
-              ))}
-            </div>
-          )}
-        </ComicPanel>
-      )}
-
-      {/* Homework */}
-      <ComicPanel variant="dark">
-        <p className="font-display text-xl text-blast mb-3">YOUR HOMEWORK</p>
-        <p className="font-body text-sm text-panel/60 mb-3">Do these before your next upload:</p>
-        <div className="space-y-3">
-          {report.top3DrillItems.map((item, i) => (
-            <div key={i} className="flex gap-3 items-start">
-              <div className="bg-blast border-2 border-ink font-display text-ink text-sm w-8 h-8 flex items-center justify-center shrink-0 rounded-sm">
-                {i + 1}
+        {/* Keeps happening / Doing well — on orange bg */}
+        {(report.recurringIssues.length > 0 || report.recurringStrengths.length > 0) && (
+          <div className="mt-5" style={{ borderTop: '2px dotted rgba(22,19,15,0.35)' }}>
+            {report.recurringIssues.length > 0 && (
+              <div className="pt-4 mb-4">
+                <p className="font-body font-black text-sm uppercase text-ink mb-2">Keeps happening</p>
+                {report.recurringIssues.map((issue, i) => (
+                  <div key={i} className="flex gap-2.5 mb-1.5">
+                    <span className="w-2 h-2 rounded-full bg-ink mt-1.5 shrink-0" aria-hidden="true" />
+                    <span className="font-body text-sm text-ink leading-snug">{issue}</span>
+                  </div>
+                ))}
               </div>
-              <p className="font-body text-sm text-panel leading-snug pt-1">{item}</p>
+            )}
+            {report.recurringStrengths.length > 0 && (
+              <div className="mb-2">
+                <p className="font-body font-black text-sm uppercase text-ink mb-2">Doing well</p>
+                {report.recurringStrengths.map((s, i) => (
+                  <div key={i} className="flex gap-2.5 mb-1.5">
+                    <span className="w-2 h-2 rounded-full bg-panel border border-ink mt-1.5 shrink-0" aria-hidden="true" />
+                    <span className="font-body text-sm text-ink leading-snug">{s}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Homework — dark rounded card */}
+        <div className="bg-ink rounded-[18px] p-5 mt-4">
+          <p className="font-body font-black text-base uppercase text-blast mb-3.5">Your homework</p>
+          {report.top3DrillItems.map((item, i) => (
+            <div
+              key={i}
+              className={`flex gap-3 items-baseline py-3 ${i < report.top3DrillItems.length - 1 ? '' : ''}`}
+              style={i < report.top3DrillItems.length - 1 ? { borderBottom: '2px dotted rgba(233,227,213,0.25)' } : {}}
+            >
+              <span className="font-body font-black text-blast leading-none shrink-0" style={{ fontSize: 22 }}>
+                {String(i + 1).padStart(2, '0')}
+              </span>
+              <p className="font-body text-sm text-panel leading-snug">{item}</p>
             </div>
           ))}
         </div>
-      </ComicPanel>
+      </div>
+
+      {/* Score breakdown — on bone */}
+      <div className="bg-panel px-5 pt-5 pb-5 space-y-3">
+        <p className="font-body font-black text-xs uppercase tracking-widest text-ink/40 mb-3">
+          Score breakdown
+        </p>
+        {keys.map((key) => {
+          const previousScore = progress
+            ? report.scores[key] - (progress.scoreDeltas[key] ?? 0)
+            : null;
+          return (
+            <TrendBar
+              key={key}
+              label={SCORE_LABELS[key] ?? key}
+              current={report.scores[key]}
+              previous={previousScore}
+            />
+          );
+        })}
+
+        {/* Progress: resolved / persistent */}
+        {progress && (progress.resolvedIssues.length > 0 || progress.persistentIssues.length > 0) && (
+          <div className="space-y-3 pt-3" style={{ borderTop: '2px dotted rgba(22,19,15,0.25)' }}>
+            {progress.resolvedIssues.length > 0 && (
+              <div>
+                <p className="font-body font-black text-xs text-good uppercase tracking-widest mb-2">Fixed since last time</p>
+                {progress.resolvedIssues.map((issue, i) => (
+                  <p key={i} className="font-body text-sm text-ink/60 flex gap-2 mt-1">
+                    <span className="text-good shrink-0">✓</span> {issue}
+                  </p>
+                ))}
+              </div>
+            )}
+            {progress.persistentIssues.length > 0 && (
+              <div>
+                <p className="font-body font-black text-xs text-ink/40 uppercase tracking-widest mb-2">Still happening</p>
+                {progress.persistentIssues.map((issue, i) => (
+                  <p key={i} className="font-body text-sm text-ink/55 flex gap-2 mt-1">
+                    <span className="text-blast shrink-0">↩</span> {issue}
+                  </p>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
