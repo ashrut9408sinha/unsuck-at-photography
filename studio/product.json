@@ -127,7 +127,8 @@
      "desc": "Photo with Change; Judged on ▾ and As [name] chips",
      "shows": "Swipe to challenge · Swipe to compare · Swipe to roast",
      "route": "/",
-     "wired": true
+     "wired": true,
+     "enabled": true
     },
     {
      "id": "b_mode",
@@ -875,6 +876,48 @@
    "node": "roast_deep",
    "text": "Enforce that the three required fixes are drawn from three distinct, non-overlapping category areas and generate unique, image-specific wording for the top fix rather than reusing template text.",
    "source": "Eval run 2026-11-17: 17% pass over 12 roasts",
+   "status": "accepted"
+  },
+  {
+   "id": "eval-1794926993251-0",
+   "node": "roast_deep",
+   "text": "Ensure the top fix contains image-specific details and novel phrasing to prevent generating repetitive or templated recommendations across roasts.",
+   "source": "Eval run 2026-11-17: 25% pass over 12 roasts",
+   "status": "accepted"
+  },
+  {
+   "id": "eval-1794926993251-1",
+   "node": "roast_deep",
+   "text": "Explicitly require that the three suggested fixes each target a distinct, predefined category such as lighting, composition, posing, or camera settings.",
+   "source": "Eval run 2026-11-17: 25% pass over 12 roasts",
+   "status": "accepted"
+  },
+  {
+   "id": "eval-1794926993251-2",
+   "node": "roast_deep",
+   "text": "Ground all observations strictly in visible elements of the provided image, prohibiting speculative or generic assumptions about unseen actions and subjects.",
+   "source": "Eval run 2026-11-17: 25% pass over 12 roasts",
+   "status": "accepted"
+  },
+  {
+   "id": "eval-1794927010611-0",
+   "node": "roast_deep",
+   "text": "Write a completely bespoke top fix that directly references unique visual elements of the specific photo, strictly avoiding recycled templates or boilerplate phrasing.",
+   "source": "Eval run 2026-11-17: 25% pass over 12 roasts",
+   "status": "accepted"
+  },
+  {
+   "id": "eval-1794927010611-1",
+   "node": "roast_deep",
+   "text": "Ensure the three suggested fixes each target an entirely different domain, specifically selecting exactly one fix from three distinct categories such as lighting, composition, and subject posing.",
+   "source": "Eval run 2026-11-17: 25% pass over 12 roasts",
+   "status": "accepted"
+  },
+  {
+   "id": "eval-1794927010611-2",
+   "node": "roast_deep",
+   "text": "Verify that every observation and roast line accurately describes elements genuinely visible in the image rather than hallucinating generic photo flaws.",
+   "source": "Eval run 2026-11-17: 25% pass over 12 roasts",
    "status": "accepted"
   }
  ],

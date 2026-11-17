@@ -1,2 +1,8 @@
 {"ts":1794924381885,"node":"b_pick","field":"enabled","to":false,"needsBuild":true}
 {"ts":1794924382584,"node":"b_pick","field":"enabled","from":false,"to":true,"needsBuild":true}
+{"ts":1794936590929,"node":"roast_deep","field":"idea eval-1794926993251-0","from":"open","to":"queued"}
+{"ts":1794936592242,"node":"roast_deep","field":"idea eval-1794926993251-1","from":"open","to":"queued"}
+{"ts":1794936593272,"node":"roast_deep","field":"idea eval-1794926993251-2","from":"open","to":"queued"}
+{"ts":1794936593873,"node":"roast_deep","field":"idea eval-1794927010611-0","from":"open","to":"queued"}
+{"ts":1794936594407,"node":"roast_deep","field":"idea eval-1794927010611-1","from":"open","to":"queued"}
+{"ts":1794936595010,"node":"roast_deep","field":"idea eval-1794927010611-2","from":"open","to":"queued"}
