@@ -11,7 +11,8 @@ import { normalizePhoto } from '@/lib/photoFile';
 import { recordRound, RoundResult } from '@/lib/storage';
 import { setPendingShot, takePendingShot } from '@/lib/me';
 import { PersonaId, SkillScores, TriageQuestion } from '@/types';
-import type { Criteria, RoastFrame, RoastMove } from '@/lib/claude';
+import type { Criteria, RoastFrame, RoastMove, RoastVisual } from '@/lib/claude';
+import VisualCard from '@/components/roast/VisualCard';
 import { SCORE_WEIGHTS } from '@/lib/scoreWeights';
 import FramingDiagram from '@/components/roast/FramingDiagram';
 import MoveDiagram, { TargetRing } from '@/components/roast/MoveDiagram';
@@ -23,7 +24,7 @@ import ScanOverlay from '@/components/roast/ScanOverlay';
 //   → the final score lands (answers can move it ±1, with a reason) → the card.
 
 interface Fast { roastLine: string; questions: TriageQuestion[] }
-interface Deep { score: number; criteria?: Criteria; praise?: string; fixes: Array<{ observation: string; fix: string; concept?: string }>; skills: SkillScores; move?: RoastMove; frame?: RoastFrame }
+interface Deep { visuals?: RoastVisual[]; score: number; criteria?: Criteria; praise?: string; fixes: Array<{ observation: string; fix: string; concept?: string }>; skills: SkillScores; move?: RoastMove; frame?: RoastFrame }
 interface Adjust { score: number; reason: string }
 type Phase = 'empty' | 'looking' | 'line' | 'lift' | 'card';
 
@@ -45,7 +46,7 @@ function BlurWords({ text, step = WORD_MS }: { text: string; step?: number }) {
 const DEMO = {
   fast: { roastLine: 'Bro’s neck got VIP tickets to this road trip while the Kia steering wheel just wants to drive.', questions: [{ text: 'Were you trying to capture the landscape in the side mirror or your friend’s beard angle?', options: ['The mirror view', 'A candid passenger shot', 'Total accident'] }] },
   editor: 'Shoulder takes half. Mirror holds the story. Crop to it.',
-  deep: { score: 5.4, criteria: { moment: 6, composition: 4, light: 6, color: 6, sharpness: 5, creativity: 6 }, move: { action: 'step', dir: 'left', target: [0.82, 0.62] } as RoastMove,
+  deep: { visuals: [{ for: 0, type: 'spot', points: [[0.8, 0.62], [0.12, 0.8]] }, { for: 1, type: 'exposure', ev: 0.8, at: [0.45, 0.35] }] as RoastVisual[], score: 5.4, criteria: { moment: 6, composition: 4, light: 6, color: 6, sharpness: 5, creativity: 6 }, move: { action: 'step', dir: 'left', target: [0.82, 0.62] } as RoastMove,
     frame: { crop: [0.12, 0.08, 0.6, 0.62], technique: 'frame within a frame', why: 'Let the window and mirror hold the scene, not the shoulder.' } as RoastFrame, skills: { composition: 5, exposure: 5, color: 5, sharpness: 6, creativity: 6 }, fixes: [
     { observation: 'Your driver’s dark blue shirt and out-of-focus shoulder are swallowing the entire right half of the frame.', fix: 'Shift your camera six inches to the left and forward so the shoulder becomes a framing edge, not the main event.' },
     { observation: 'The shiny Kia logo on the steering wheel is begging for a sponsorship deal in the bottom left.', fix: 'Tilt the lens up just enough to crop out the centre of the wheel while keeping the top rim.' },
@@ -302,12 +303,16 @@ function RoastInner() {
             <p className="font-display italic text-sm leading-snug text-ink/65" style={{ fontWeight: 500 }}>{top.fix}</p>
           </div>
         )}
+        {!noNotes && (deep.visuals ?? []).filter(v => v.for === 0).map((v, i) => <div key={`v0${i}`} className="rise-in" style={{ animationDelay: '280ms' }}><VisualCard v={v} photoUrl={photoUrl ?? ''} /></div>)}
         {!noNotes && deep.move && <div className="rise-in" style={{ animationDelay: '320ms' }}><MoveDiagram move={deep.move} photoUrl={photoUrl ?? ''} /></div>}
         {!noNotes && deep.frame && <div className="rise-in" style={{ animationDelay: '420ms' }}><FramingDiagram frame={deep.frame} photoUrl={photoUrl ?? ''} /></div>}
 
         {open && (
           <div id="more" className="flex flex-col gap-2 font-body text-[13px] leading-snug text-ink/75">
-            {more.map((f, i) => <p key={i}><strong>{f.concept || (i === 0 ? 'Then' : 'And')}:</strong> {f.fix}</p>)}
+            {more.map((f, i) => { const idx = noNotes ? i : i + 1; return <div key={i} className="flex flex-col gap-2">
+              <p><strong>{f.concept || (i === 0 ? 'Then' : 'And')}:</strong> {f.fix}</p>
+              {(deep.visuals ?? []).filter(v => v.for === idx).map((v, j) => <VisualCard key={j} v={v} photoUrl={photoUrl ?? ''} />)}
+            </div>; })}
             {deep.criteria ? (
               <div className="mt-1 bg-ink/[0.05] rounded-xl p-3 font-body text-xs text-ink/70">
                 <p className="font-black text-[10px] tracking-[0.12em] uppercase text-ink/50 mb-1.5">How the score is made</p>

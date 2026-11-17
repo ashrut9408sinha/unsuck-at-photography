@@ -5,15 +5,16 @@ import { track, deviceHeaders } from '@/lib/track';
 import ScanOverlay from '@/components/roast/ScanOverlay';
 import MoveDiagram from '@/components/roast/MoveDiagram';
 import FramingDiagram from '@/components/roast/FramingDiagram';
+import VisualCard from '@/components/roast/VisualCard';
 import { resizeImageToBase64 } from '@/lib/colorAnalysis';
 import { extractExif } from '@/lib/exif';
-import type { RoastFrame, RoastMove } from '@/lib/claude';
+import type { RoastFrame, RoastMove, RoastVisual } from '@/lib/claude';
 
 // "While you wait": your own shot goes through the Judge automatically as soon as the challenge is out.
 // The result is kept on the phone per battle, so a reload never pays for it twice, and it stays reviewable after the verdict.
 
 interface Fast { roastLine: string }
-interface Deep { score: number; praise?: string; fixes: Array<{ concept?: string; fix: string }>; move?: RoastMove; frame?: RoastFrame }
+interface Deep { visuals?: RoastVisual[]; score: number; praise?: string; fixes: Array<{ concept?: string; fix: string }>; move?: RoastMove; frame?: RoastFrame }
 export interface StoredRoast { line?: string; deep?: Deep; at: number }
 
 const key = (id: string) => `unsuck_battle_roast_${id}`;
@@ -84,6 +85,7 @@ export function BattleRoastPanel({ photoUrl, roast, status, title = 'While you w
             <div className="flex flex-col gap-2.5">
               {deep.praise && top && <p className="font-body text-[13px] text-ink/65"><strong className="text-ink">Working:</strong> {deep.praise}</p>}
               {deep.fixes.slice(1).map((f, i) => <p key={i} className="font-body text-[13px] text-ink/70"><strong className="text-ink">{f.concept || 'And'}:</strong> {f.fix}</p>)}
+              {(deep.visuals ?? []).map((v, i) => <VisualCard key={i} v={v} photoUrl={photoUrl} />)}
               {deep.move && <MoveDiagram move={deep.move} photoUrl={photoUrl} />}
               {deep.frame && <FramingDiagram frame={deep.frame} photoUrl={photoUrl} />}
             </div>

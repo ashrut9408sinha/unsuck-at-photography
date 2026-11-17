@@ -16,6 +16,7 @@ export const JUDGE_VERSIONS: JudgeVersion[] = [
   { id: 'v7', since: '2026-11-17T20:00:00+05:30', title: 'Colour-aware photo memory', changes: ['A B&W edit is no longer treated as its colour original'] },
   { id: 'v8', since: '2026-11-17T20:21:00+05:30', title: 'Three-area repair', changes: ['Duplicate-area fixes are replaced from a missing area'],
     fromEval: { found: 'Some roasts gave three fixes from the same area (e.g. three composition fixes)', fixed: 'Duplicate-area fixes are automatically replaced from a missing area' } },
+  { id: 'v9', since: '2026-11-17T23:25:00+05:30', title: 'Six new visual fix cards', changes: ['Picks up to 2 visual cards per roast: spot the distraction, level it, exposure preview, light direction, colour preview, steady shot', 'Chosen from what 276 real fixes most often were'] },
 ];
 
 export const CURRENT_JUDGE = JUDGE_VERSIONS[JUDGE_VERSIONS.length - 1].id;

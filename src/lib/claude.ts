@@ -626,7 +626,37 @@ export function scoreFrom(c: Criteria): number {
   return Math.round(Math.min(weighted, cap) * 10) / 10;
 }
 
+// Visual cards drawn on the user's own photo for a fix (the critic picks the type + a few numbers; ~40 tokens)
+export type RoastVisual =
+  | { for: number; type: 'spot'; points: Array<[number, number]> }
+  | { for: number; type: 'level'; deg: number }
+  | { for: number; type: 'exposure'; ev: number; at: [number, number] }
+  | { for: number; type: 'light'; from: 'left' | 'right' | 'behind' | 'front' | 'top'; target: [number, number]; action: 'turn' | 'move' | 'wait' }
+  | { for: number; type: 'colour'; warmth: number; sat: number }
+  | { for: number; type: 'steady'; now?: string; try: string };
+
+function parseVisuals(v: unknown): RoastVisual[] {
+  if (!Array.isArray(v)) return [];
+  const c01 = (n: unknown) => Math.min(0.95, Math.max(0.05, Number(n) || 0.5));
+  const pt = (p: unknown): [number, number] => (Array.isArray(p) ? [c01(p[0]), c01(p[1])] : [0.5, 0.5]);
+  const clamp = (n: unknown, a: number, b: number) => Math.min(b, Math.max(a, Number(n) || 0));
+  const out: RoastVisual[] = [];
+  for (const raw of v.slice(0, 2)) {
+    const x = raw as Record<string, unknown>; const f = Math.min(2, Math.max(0, Number(x?.for) || 0));
+    switch (x?.type) {
+      case 'spot': { const pts = (Array.isArray(x.points) ? x.points : []).slice(0, 3).map(pt); if (pts.length) out.push({ for: f, type: 'spot', points: pts }); break; }
+      case 'level': { const d = clamp(x.deg, -20, 20); if (Math.abs(d) >= 0.5) out.push({ for: f, type: 'level', deg: d }); break; }
+      case 'exposure': { const ev = clamp(x.ev, -2, 2); if (ev) out.push({ for: f, type: 'exposure', ev, at: pt(x.at) }); break; }
+      case 'light': { const from = ['left', 'right', 'behind', 'front', 'top'].find(d => d === x.from) as 'left'; const action = (['turn', 'move', 'wait'].find(a => a === x.action) ?? 'turn') as 'turn'; if (from) out.push({ for: f, type: 'light', from, target: pt(x.target), action }); break; }
+      case 'colour': { const w = clamp(x.warmth, -1, 1), s = clamp(x.sat, -1, 1); if (w || s) out.push({ for: f, type: 'colour', warmth: w, sat: s }); break; }
+      case 'steady': { const t = typeof x.try === 'string' ? x.try.slice(0, 12) : ''; if (t) out.push({ for: f, type: 'steady', now: typeof x.now === 'string' ? x.now.slice(0, 12) : undefined, try: t }); break; }
+    }
+  }
+  return out;
+}
+
 export interface RoastDeep {
+  visuals?: RoastVisual[];
   score: number; // = scoreFrom(criteria), one decimal
   criteria?: Criteria;
   praise?: string; // what's genuinely working, one specific sentence
@@ -694,6 +724,14 @@ const ROAST_DEEP_PROMPT = `Critique one photo. Return ONLY JSON, plain text, no 
     {"concept": ..., "observation": ..., "fix": ...}
   ],
   "move": {"action": <"step"|"crouch"|"rise"|"closer"|"back"|"tilt"|"rotate"|"wait"|"edit">, "dir": <"left"|"right"|"up"|"down"|"cw"|"ccw"|"none">, "target": [<x 0-1>, <y 0-1>]},
+  "visuals": [<0-2 visual cards for fixes that would be clearer SHOWN on the photo. Each one of:
+     {"for": <fix index 0-2>, "type": "spot", "points": [[x,y], ...up to 3 distracting elements to remove or avoid]}
+     {"for": i, "type": "level", "deg": <degrees to rotate to level, + clockwise, -20..20>}
+     {"for": i, "type": "exposure", "ev": <-2..2, brighter +>, "at": [x,y] where to tap to expose}
+     {"for": i, "type": "light", "from": "left|right|behind|front|top", "target": [x,y] the subject, "action": "turn|move|wait"}
+     {"for": i, "type": "colour", "warmth": <-1 cooler .. 1 warmer>, "sat": <-1 less .. 1 more saturated>}
+     {"for": i, "type": "steady", "now": <shutter from the settings, e.g. "1/12s">, "try": <e.g. "1/125s">}
+   Skip a fix if "move" or "frame" already shows it. Coordinates are 0-1 from the top-left.>],
   "frame": {"crop": [<x 0-1>, <y 0-1>, <width 0-1>, <height 0-1>], "technique": <"fill the frame"|"rule of thirds"|"leading lines"|"frame within a frame"|"negative space"|"symmetry"|"cut the clutter"|"level horizon">, "why": <under 12 words: what the better framing does>}
 }
 Most important fix first. Never generic ("improve composition", "better light").
@@ -777,6 +815,7 @@ export async function roastDeep(base64: string, persona?: PersonaId, exif?: Exif
     skills: { composition: criteria.composition, exposure: criteria.light, color: criteria.color, sharpness: criteria.sharpness, creativity: criteria.creativity },
     move: parseMove(p.move),
     frame: parseFrame(p.frame),
+    visuals: parseVisuals(p.visuals),
   };
   return repairAreas(out, base64, persona);
 }
@@ -802,7 +841,8 @@ export async function repairAreas(deep: RoastDeep, base64: string, persona?: Per
       seen.add(c.area);
       fixed[idx] = { observation: String(f.observation ?? ''), fix: String(f.fix), concept: c.name, area: c.area };
     });
-    return { ...deep, fixes: fixed };
+    const replaced = new Set(dupes.filter(i => fixed[i] !== deep.fixes[i]));
+    return { ...deep, fixes: fixed, visuals: deep.visuals?.filter(v => !replaced.has(v.for)) };
   } catch { return deep; } // keep the original if the repair fails
 }
 

@@ -155,3 +155,20 @@ button:not(:disabled):active, a:active, label:not(.no-press):active, [data-press
   color-scheme: dark;
 }
 :root[data-theme="dark"] img { filter: none; }
+
+/* Visual fix cards */
+@keyframes vcWipe { 0%, 15% { clip-path: inset(0 0 0 100%); } 50%, 80% { clip-path: inset(0 0 0 0); } 100% { clip-path: inset(0 0 0 100%); } }
+@keyframes vcWipeLine { 0%, 15% { left: 100%; } 50%, 80% { left: 0%; } 100% { left: 100%; } }
+.vc-wipe { animation: vcWipe 3.6s var(--spring-soft) infinite; }
+.vc-wipe-line { animation: vcWipeLine 3.6s var(--spring-soft) infinite; }
+@keyframes vcLevel { 0%, 15% { transform: rotate(0); } 50%, 85% { transform: rotate(var(--deg)); } 100% { transform: rotate(0); } }
+.vc-level { animation: vcLevel 3.2s var(--spring-soft) infinite; }
+@keyframes vcSpot { 0% { transform: scale(.6); opacity: 0; } 25% { transform: scale(1.1); opacity: 1; } 60% { transform: scale(1); opacity: 1; } 100% { opacity: .2; } }
+.vc-spot { animation: vcSpot 2s ease-out infinite; }
+@keyframes vcSun { 0%, 100% { box-shadow: 0 0 6px 2px #FFD54A99; } 50% { box-shadow: 0 0 18px 8px #FFD54Acc; } }
+.vc-sun { animation: vcSun 2s ease-in-out infinite; }
+@keyframes vcShake { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(1.5px, -1px); } 50% { transform: translate(-1.5px, 1px); } 75% { transform: translate(1px, 1.5px); } }
+.vc-shake { animation: vcShake .25s linear infinite; }
+@keyframes vcSteady { 0%, 40% { opacity: 0; } 55%, 90% { opacity: 1; } 100% { opacity: 0; } }
+.vc-steady { animation: vcSteady 3s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .vc-wipe { clip-path: inset(0 0 0 50%) !important; } .vc-level { transform: rotate(var(--deg)); } }
