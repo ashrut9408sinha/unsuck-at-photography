@@ -1,7 +1,7 @@
 import { GoogleGenerativeAI, Part, GenerationConfig, UsageMetadata } from '@google/generative-ai';
 import { ImageAnalysis, PatternReport, ExifData, ColorInfo, BrightnessZone, Intent, PersonaId, TriageResult, TriageQuestion, BattleMetric, BattleVerdict, MatchMode, SkillScores } from '@/types';
 import { getPersona } from '@/lib/personas';
-import { PHOTO_CONCEPTS } from '@/lib/photoConcepts';
+import { PHOTO_CONCEPTS, CONCEPTS, canonicalConcept } from '@/lib/photoConcepts';
 import { logCall } from '@/lib/telemetry';
 
 const genAI = new GoogleGenerativeAI(process.env.GOOGLE_API_KEY!);
@@ -627,7 +627,8 @@ export interface RoastDeep {
   score: number; // = scoreFrom(criteria), one decimal
   criteria?: Criteria;
   praise?: string; // what's genuinely working, one specific sentence
-  fixes: Array<{ observation: string; fix: string; concept?: string }>;
+  fixes: Array<{ observation: string; fix: string; concept?: string; area?: string }>;
+  seen?: string; // what the critic saw first: subject, setting, light (grounding)
   skills: SkillScores;
   move?: RoastMove;
   frame?: RoastFrame;
@@ -674,6 +675,7 @@ Ask 1 or 2 questions, only where the answer would change the verdict (was the bl
 
 const ROAST_DEEP_PROMPT = `Critique one photo. Return ONLY JSON, plain text, no markdown:
 {
+  "seen": <FIRST, under 25 words: the main subject, the setting and the light, exactly as visible. Every observation below must refer to something named here or plainly visible.>,
   "praise": <ONE specific sentence on what genuinely works in THIS photo>,
   "criteria": {
     "moment": <1-10: subject, timing, feeling: is there something worth looking at, caught at the right time?>,
@@ -684,7 +686,7 @@ const ROAST_DEEP_PROMPT = `Critique one photo. Return ONLY JSON, plain text, no 
     "creativity": <1-10: point of view, an unexpected choice>
   },
   "fixes": [
-    {"concept": <the concept name from the library, e.g. "Backlight", "Mergers", "Motion blur">, "observation": <ONE sentence starting "The" or "Your", naming a SPECIFIC visible element>, "fix": <ONE sentence, a physical action about that element>},
+    {"concept": <EXACTLY one concept name from the ALLOWED CONCEPTS list>, "observation": <ONE sentence starting "The" or "Your", naming a SPECIFIC visible element>, "fix": <ONE sentence, a physical action about that element>},
     {"concept": ..., "observation": ..., "fix": ...},
     {"concept": ..., "observation": ..., "fix": ...}
   ],
@@ -693,11 +695,14 @@ const ROAST_DEEP_PROMPT = `Critique one photo. Return ONLY JSON, plain text, no 
 }
 Most important fix first. Never generic ("improve composition", "better light").
 If the photo is genuinely strong (you'd score its criteria 8+), do NOT invent problems: return 0 or 1 fix (a small polish only), and say so in "praise". Omit "move" and "frame" when there is nothing to move or crop.
+Each fix's concept must be copied EXACTLY from ALLOWED CONCEPTS (no paraphrase). Write every fix for THIS photo: name its element, never a phrase that would fit any photo ("for better composition", "to improve the shot").
 Otherwise the three fixes come from THREE DIFFERENT areas of the library below (e.g. one composition, one light or exposure, one moment or editing). Pick what THIS photo needs most, not the usual suspects; framing is not always the answer.
 If camera settings are given, use them: name the setting when it explains a problem (a slow shutter for the blur, high ISO for the grain, the time of day for the light).
 
 CONCEPT LIBRARY (area, concept: what to look for → kind of fix):
 ${PHOTO_CONCEPTS}
+
+ALLOWED CONCEPTS (copy one exactly): ${CONCEPTS.map(c => c.name).join(' | ')}
 
 Score every criterion on this scale, independently:
 ${SCORE_ANCHORS}
@@ -750,10 +755,11 @@ export async function roastDeep(base64: string, persona?: PersonaId, exif?: Exif
     score: scoreFrom(criteria),
     criteria,
     praise: typeof p.praise === 'string' ? p.praise.slice(0, 200) : undefined,
-    fixes: (Array.isArray(p.fixes) ? p.fixes : []).slice(0, 3).map(f => ({
-      ...normalizeImprovements([f])[0],
-      concept: typeof (f as { concept?: unknown })?.concept === 'string' ? String((f as { concept: string }).concept).slice(0, 30) : undefined,
-    })).filter((f, i) => f.fix || i === 0),
+    seen: typeof p.seen === 'string' ? p.seen.slice(0, 200) : undefined,
+    fixes: (Array.isArray(p.fixes) ? p.fixes : []).slice(0, 3).map(f => {
+      const c = canonicalConcept(typeof (f as { concept?: unknown })?.concept === 'string' ? String((f as { concept: string }).concept).slice(0, 60) : undefined);
+      return { ...normalizeImprovements([f])[0], concept: c.name, area: c.area };
+    }).filter((f, i) => f.fix || i === 0),
     // The five stats skills stay as they were; light is what the pentagon calls exposure
     skills: { composition: criteria.composition, exposure: criteria.light, color: criteria.color, sharpness: criteria.sharpness, creativity: criteria.creativity },
     move: parseMove(p.move),

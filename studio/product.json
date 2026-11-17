@@ -834,7 +834,50 @@
    "live": false
   }
  ],
- "proposals": [],
+ "proposals": [
+  {
+   "id": "eval-1794888849911-0",
+   "node": "roast_deep",
+   "text": "Ensure the critic strictly analyzes and grounds all roast lines and visible fix details directly in the input image provided to prevent hallucinating completely different scenes.",
+   "source": "Eval run 2026-11-17: 17% pass over 12 roasts",
+   "status": "accepted"
+  },
+  {
+   "id": "eval-1794888849911-1",
+   "node": "roast_deep",
+   "text": "Require each of the three fixes to map to an exact, approved concept name from the library and guarantee they are drawn from three distinct conceptual areas.",
+   "source": "Eval run 2026-11-17: 17% pass over 12 roasts",
+   "status": "accepted"
+  },
+  {
+   "id": "eval-1794888849911-2",
+   "node": "roast_deep",
+   "text": "Mandate that the top fix is original and custom-written for the specific photo rather than reusing boilerplate phrasing or patterns from past critiques.",
+   "source": "Eval run 2026-11-17: 17% pass over 12 roasts",
+   "status": "accepted"
+  },
+  {
+   "id": "eval-1794888851245-0",
+   "node": "roast_deep",
+   "text": "Ground the critique strictly in the actual visible contents of the provided image, verifying that every element, subject, and scene detail exists in the photo before generating any observations or roasts.",
+   "source": "Eval run 2026-11-17: 17% pass over 12 roasts",
+   "status": "accepted"
+  },
+  {
+   "id": "eval-1794888851245-1",
+   "node": "roast_deep",
+   "text": "Select fix concepts strictly verbatim from the authorized concept library, ensuring the list of valid terms (including exact phrasing for exposure and blur) is explicitly referenced.",
+   "source": "Eval run 2026-11-17: 17% pass over 12 roasts",
+   "status": "accepted"
+  },
+  {
+   "id": "eval-1794888851245-2",
+   "node": "roast_deep",
+   "text": "Enforce that the three required fixes are drawn from three distinct, non-overlapping category areas and generate unique, image-specific wording for the top fix rather than reusing template text.",
+   "source": "Eval run 2026-11-17: 17% pass over 12 roasts",
+   "status": "accepted"
+  }
+ ],
  "features": [
   {
    "title": "Welcome one-pager (first visit)",

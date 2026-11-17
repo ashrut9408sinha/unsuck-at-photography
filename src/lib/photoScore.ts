@@ -48,12 +48,12 @@ async function dhash(base64: string): Promise<string | null> {
 }
 
 // v2 namespace: the v1 cache (tolerant dHash only) could return another photo's critique; it is never read again
-const k = (key: string) => `${ENV}:crit2:${key}`;
+const k = (key: string) => `${ENV}:crit3:${key}`;
 
 // Re-saved or resized copies (e.g. forwarded on WhatsApp) can flip a few fingerprint bits, so lookups are tolerant:
 // the 64 bits are split into 4 bands; a stored photo sharing any band is a candidate, and it matches if ≤ 6 bits differ.
 const BANDS = 4, MAX_DIST = 12; // dHash only nominates candidates now; the pixel correlation decides
-const bandsOf = (dh: string) => Array.from({ length: BANDS }, (_, i) => `${ENV}:crit2:band:${i}:${dh.slice(i * 4, i * 4 + 4)}`);
+const bandsOf = (dh: string) => Array.from({ length: BANDS }, (_, i) => `${ENV}:crit3:band:${i}:${dh.slice(i * 4, i * 4 + 4)}`);
 const hamming = (a: string, b: string) => { let n = 0; for (let i = 0; i < a.length; i++) { let x = parseInt(a[i], 16) ^ parseInt(b[i] ?? '0', 16); while (x) { n += x & 1; x >>= 1; } } return n; };
 
 // Exact key first; otherwise a re-saved copy: candidates by dHash, confirmed by pixel correlation

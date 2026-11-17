@@ -52,3 +52,23 @@ EDITING
 - Straighten and perspective: converging verticals in architecture → straighten in the edit
 - Selective edits: subject too dark compared to the scene → brighten the subject only, lift shadows
 - Restraint: over-saturated, heavy HDR or filters → pull it back toward natural`;
+
+// Exact concept names and their area, parsed from the library above (used by the critic's prompt, the server and evals)
+export const CONCEPTS: Array<{ name: string; area: string }> = (() => {
+  const out: Array<{ name: string; area: string }> = []; let area = '';
+  for (const line of PHOTO_CONCEPTS.split('\n')) {
+    if (/^[A-Z&]/.test(line)) area = line.replace(/\s*\(.*$/, '').trim();
+    const m = line.match(/^- ([^:→(]+)/); if (m) out.push({ name: m[1].trim(), area });
+  }
+  return out;
+})();
+
+// Snap a returned concept to the library's exact name (case, partial names, "a / b" variants)
+export function canonicalConcept(raw?: string): { name?: string; area?: string } {
+  if (!raw) return {};
+  const r = raw.toLowerCase().trim();
+  const hit = CONCEPTS.find(c => c.name.toLowerCase() === r)
+    ?? CONCEPTS.find(c => c.name.toLowerCase().startsWith(r) || r.startsWith(c.name.toLowerCase()))
+    ?? CONCEPTS.find(c => c.name.toLowerCase().split(' / ').some(p => r.includes(p) || p.includes(r)));
+  return hit ? { name: hit.name, area: hit.area } : { name: raw };
+}

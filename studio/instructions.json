@@ -1,0 +1,50 @@
+[
+ {
+  "id": "imwk9dewo",
+  "node": "roast_deep",
+  "text": "Enforce that the three required fixes are drawn from three distinct, non-overlapping category areas and generate unique, image-specific wording for the top fix rather than reusing template text. (from research: Eval run 2026-11-17: 17% pass over 12 roasts)",
+  "status": "built",
+  "ts": 1794893710776,
+  "result": "Three distinct areas enforced in the prompt and visible per fix; generic phrasing banned."
+ },
+ {
+  "id": "imwk9dfgj",
+  "node": "roast_deep",
+  "text": "Select fix concepts strictly verbatim from the authorized concept library, ensuring the list of valid terms (including exact phrasing for exposure and blur) is explicitly referenced. (from research: Eval run 2026-11-17: 17% pass over 12 roasts)",
+  "status": "built",
+  "ts": 1794893711491,
+  "result": "Prompt lists ALLOWED CONCEPTS (exact names); server snaps near-misses to the library name (canonicalConcept)."
+ },
+ {
+  "id": "imwk9dg0f",
+  "node": "roast_deep",
+  "text": "Ground the critique strictly in the actual visible contents of the provided image, verifying that every element, subject, and scene detail exists in the photo before generating any observations or roasts. (from research: Eval run 2026-11-17: 17% pass over 12 roasts)",
+  "status": "built",
+  "ts": 1794893712207,
+  "result": "Critic now writes a \"seen\" line first; every observation must refer to it. (Most failures were the cache bug, fixed separately.)"
+ },
+ {
+  "id": "imwk9dh7h",
+  "node": "roast_deep",
+  "text": "Mandate that the top fix is original and custom-written for the specific photo rather than reusing boilerplate phrasing or patterns from past critiques. (from research: Eval run 2026-11-17: 17% pass over 12 roasts)",
+  "status": "built",
+  "ts": 1794893713757,
+  "result": "Generic phrasing banned; repetition across roasts was mostly the cache bug. Eval R1 keeps watching it."
+ },
+ {
+  "id": "imwk9di1j",
+  "node": "roast_deep",
+  "text": "Require each of the three fixes to map to an exact, approved concept name from the library and guarantee they are drawn from three distinct conceptual areas. (from research: Eval run 2026-11-17: 17% pass over 12 roasts)",
+  "status": "built",
+  "ts": 1794893714839,
+  "result": "Exact names as above; each fix now carries its library area. Local test: 3/3 roasts had 3 distinct areas."
+ },
+ {
+  "id": "imwk9dily",
+  "node": "roast_deep",
+  "text": "Ensure the critic strictly analyzes and grounds all roast lines and visible fix details directly in the input image provided to prevent hallucinating completely different scenes. (from research: Eval run 2026-11-17: 17% pass over 12 roasts)",
+  "status": "built",
+  "ts": 1794893715574,
+  "result": "Same as above: \"seen\" grounding + cache bug fix."
+ }
+]

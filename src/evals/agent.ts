@@ -3,7 +3,7 @@
 // Design and evidence: reports/Photo eval agent research brief.md (Artifacts 1-2) and the Studio Build blueprint.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { PHOTO_CONCEPTS } from '@/lib/photoConcepts';
+import { canonicalConcept } from '@/lib/photoConcepts';
 import { SCORE_WEIGHTS, WEAKEST_LINK_GAP } from '@/lib/scoreWeights';
 import { estimateInr } from '@/lib/pricing';
 
@@ -22,21 +22,8 @@ export interface EvalRun {
   worst: Array<{ id: string; failed: string[] }>; recommendations: string[]; results: RoastEval[];
 }
 
-// ---------- library lookups ----------
-const AREAS: Record<string, string> = {}; // concept (lower) → area
-{
-  let area = '';
-  for (const line of PHOTO_CONCEPTS.split('\n')) {
-    if (/^[A-Z&]/.test(line)) area = line.trim();
-    const m = line.match(/^- ([^:→(]+)/); if (m) AREAS[m[1].trim().toLowerCase()] = area;
-  }
-}
-const areaOf = (concept?: string) => {
-  if (!concept) return null;
-  const c = concept.toLowerCase().trim();
-  const hit = Object.keys(AREAS).find(k => k === c || k.startsWith(c) || c.startsWith(k) || k.split(' / ')[0] === c.split(' / ')[0]);
-  return hit ? AREAS[hit] : null;
-};
+// ---------- library lookups (shared with the critic) ----------
+const areaOf = (concept?: string) => canonicalConcept(concept).area ?? null;
 
 // ---------- free code checks ----------
 function formulaScore(c: Record<string, number>) {
