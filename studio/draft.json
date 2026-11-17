@@ -127,7 +127,8 @@
      "desc": "Photo with Change; Judged on ▾ and As [name] chips",
      "shows": "Swipe to challenge · Swipe to compare · Swipe to roast",
      "route": "/",
-     "wired": true
+     "wired": true,
+     "enabled": true
     },
     {
      "id": "b_mode",

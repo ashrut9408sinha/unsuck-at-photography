@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { promises as dns } from 'node:dns';
+import { promises as dnsp } from 'node:dns';
 import { execFileSync } from 'node:child_process';
 import { latestRun } from '@/evals/agent';
 import { productAnalytics } from '@/evals/analytics';
@@ -18,6 +18,18 @@ type Row = Record<string, unknown> & { ts: number; env?: string };
 
 const pct = (xs: number[], p: number) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
 const sh = (cmd: string, args: string[]) => { try { return execFileSync(cmd, args, { cwd: process.cwd(), encoding: 'utf8', timeout: 4000 }).trim(); } catch { return null; } };
+
+// Custom-domain check: 2 s limit, remembered for an hour (a slow DNS lookup once stalled this whole page for 30 s)
+let domainCache: { at: number; check: { id: string; label: string; ok: boolean | null; detail: string } } | null = null;
+async function domainCheck() {
+  if (domainCache && Date.now() - domainCache.at < 3600e3) return domainCache.check;
+  const r = new dnsp.Resolver({ timeout: 2000, tries: 1 });
+  let check: { id: string; label: string; ok: boolean | null; detail: string };
+  try { const c = await r.resolveCname('unsuck.ashrutsinha.com'); check = { id: 'dns', label: 'unsuck.ashrutsinha.com', ok: true, detail: `→ ${c.join(', ')}` }; }
+  catch (e) { const code = (e as { code?: string }).code; check = code === 'ETIMEOUT' || code === 'ECONNREFUSED' ? { id: 'dns', label: 'unsuck.ashrutsinha.com', ok: null, detail: 'DNS lookup timed out; try Refresh' } : { id: 'dns', label: 'unsuck.ashrutsinha.com', ok: false, detail: 'No CNAME: add unsuck → cname.vercel-dns.com at Namecheap' }; }
+  if (check.ok !== null) domainCache = { at: Date.now(), check };
+  return check;
+}
 
 export async function GET(req: NextRequest) {
   const host = req.headers.get('host') ?? '';
@@ -110,8 +122,7 @@ export async function GET(req: NextRequest) {
   const recent = calls.filter(c => now - c.ts < day); const failed = recent.filter(c => !c.ok);
   const credit = failed.find(c => /402|prepay|credit/i.test(String(c.error)));
   checks.push({ id: 'gemini', label: 'Gemini answering (last 24 h)', ok: recent.length ? (credit ? false : failed.length / recent.length < 0.1) : null, detail: credit ? 'Credits ran out (402): top up in AI Studio' : recent.length ? `${recent.length - failed.length}/${recent.length} calls ok` : 'no calls in 24 h' });
-  try { const c = await dns.resolveCname('unsuck.ashrutsinha.com'); checks.push({ id: 'dns', label: 'unsuck.ashrutsinha.com', ok: true, detail: `→ ${c.join(', ')}` }); }
-  catch { checks.push({ id: 'dns', label: 'unsuck.ashrutsinha.com', ok: false, detail: 'No CNAME yet: add unsuck → cname.vercel-dns.com at Namecheap' }); }
+  checks.push(await domainCheck());
   const daysLeft = Math.ceil((RETIRE_25 - now) / day);
   const on25 = Object.values(agents).filter(a => a.model.startsWith('gemini-2.5')).map(a => a.label);
   checks.push({ id: 'retire', label: 'Gemini 2.5 retires Dec 1', ok: on25.length === 0, detail: on25.length ? `${daysLeft} days left; still on 2.5: ${on25.join(', ')}` : 'nothing on 2.5' });
