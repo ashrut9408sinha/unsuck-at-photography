@@ -80,6 +80,9 @@ export async function GET(req: NextRequest) {
   const mine = (x: Row) => envWanted === 'all' || (x.env ?? 'production') === envWanted;
   calls = calls.filter(mine); roasts = roasts.filter(mine);
 
+  // Direct API calls (scripts/tests) never send a thumbnail or ask for a roast line; real app use always does
+  roasts = roasts.filter(r => r.thumb || r.roastLine);
+
   // One card per photo: older duplicates (same critique + score, logged before repeats were counted) are merged
   {
     const seen = new Map<string, Row>();

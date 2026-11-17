@@ -25,7 +25,8 @@ export async function POST(req: NextRequest) {
   try {
     const perVersion = Math.min(6, Math.max(0, Number(body.perVersion) || 0));
     const [raw] = await upstash([['LRANGE', 'tele:roasts', 0, perVersion ? 999 : limit * 3]]) as [string[]];
-    const all = (raw ?? []).map(s => JSON.parse(s) as Roast).filter(r => (r.env ?? 'production') === (body.env || 'production'));
+    const all = (raw ?? []).map(s => JSON.parse(s) as Roast & { thumb?: boolean })
+      .filter(r => (r.env ?? 'production') === (body.env || 'production') && (r.thumb || r.roastLine)); // skip API test calls
     if (perVersion) {
       // A few roasts from EVERY Judge version, graded as they were produced, so versions can be compared
       roasts = JUDGE_VERSIONS.flatMap(v => all.filter(r => ((r as { judge?: string }).judge ?? versionAt(r.ts)) === v.id).slice(0, perVersion));

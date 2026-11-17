@@ -59,7 +59,8 @@ export async function POST(req: NextRequest) {
       const { deep, cached } = await scorePhoto(body.base64, { persona, exif, key });
       after(() => trackPhoto(sessionId));
       // For Studio's Go live tab: the critique, plus a small thumbnail kept 30 days (once per photo; repeats only count)
-      if (cached && key) logRepeat(key); else logRoast({
+      const internal = req.headers.get('x-unsuck-internal') === '1'; // test scripts: never stored as a user roast
+      if (internal) { /* not logged */ } else if (cached && key) logRepeat(key); else logRoast({
         id: sessionId, key: key ?? undefined, persona, score: deep.score, criteria: deep.criteria, roastLine: clip(body.roastLine, 300),
         fixes: deep.fixes.map(f => ({ concept: f.concept, fix: f.fix })), praise: deep.praise,
         move: deep.move ? `${deep.move.action} ${deep.move.dir}` : undefined, frame: deep.frame?.technique,
