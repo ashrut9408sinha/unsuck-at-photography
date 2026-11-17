@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Redis from 'ioredis';
 import { EVENTS, istDay } from '@/lib/events';
-import { rateLimit } from '@/lib/guard';
+import { rateLimit, clientIp } from '@/lib/guard';
+import { createHash } from 'node:crypto';
 
 // Product event sink. Per India-time day: who was active, how often each event happened, who did each event,
 // plus the day each device was first seen (for new users and retention). Keys expire after 100 days.
@@ -12,6 +13,14 @@ const redis = () => {
   if (!client) { client = new Redis(url, { maxRetriesPerRequest: 1 }); client.on('error', () => {}); }
   return client;
 };
+
+// e.g. "iphone · whatsapp", so duplicate devices from in-app browsers are visible
+function platformOf(ua: string): string {
+  const os = /iPhone|iPad/.test(ua) ? 'iphone' : /Android/.test(ua) ? 'android' : /Mac|Windows|Linux/.test(ua) ? 'desktop' : 'other';
+  const app = /Instagram/.test(ua) ? 'instagram' : /FBAN|FBAV/.test(ua) ? 'facebook' : /WhatsApp/i.test(ua) ? 'whatsapp' : /Snapchat/.test(ua) ? 'snapchat' : /LinkedInApp/.test(ua) ? 'linkedin'
+    : /CriOS|Chrome/.test(ua) ? 'chrome' : /Safari/.test(ua) ? 'safari' : 'browser';
+  return `${os} · ${app}`;
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -29,7 +38,9 @@ export async function POST(req: NextRequest) {
     await r.multi()
       .sadd(`a:dau:${day}`, d).expire(`a:dau:${day}`, TTL)
       .hsetnx('a:first', d, day)
-      .hsetnx('a:platform', d, /iPhone|iPad/.test(ua) ? 'iphone' : /Android/.test(ua) ? 'android' : /Mac|Windows|Linux/.test(ua) ? 'desktop' : 'other')
+      .hsetnx('a:platform', d, platformOf(ua))
+      // Cookieless cross-check (Plausible-style): hash of day + network + browser, never stored raw, rotates daily
+      .sadd(`a:vis:${day}`, createHash('sha256').update(`${day}|${process.env.ANALYTICS_SALT ?? 'unsuck'}|${clientIp(req)}|${ua}`).digest('hex').slice(0, 16)).expire(`a:vis:${day}`, TTL)
       .hincrby(`a:ev:${day}`, e, 1).expire(`a:ev:${day}`, TTL)
       .sadd(`a:eu:${day}:${e}`, d).expire(`a:eu:${day}:${e}`, TTL)
       .exec();

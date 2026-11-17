@@ -6,10 +6,14 @@ import { EventName } from '@/lib/events';
 // Never blocks or breaks the app; skipped in Studio preview and local development.
 const DID_KEY = 'unsuck_did';
 
+// Kept in localStorage AND a first-party cookie: some in-app browsers wipe one but not the other
 function deviceId(): string | null {
   try {
-    let d = localStorage.getItem(DID_KEY);
-    if (!d) { d = crypto.randomUUID(); localStorage.setItem(DID_KEY, d); }
+    const fromCookie = document.cookie.match(/(?:^|; )unsuck_did=([0-9a-f-]{36})/i)?.[1];
+    let d = localStorage.getItem(DID_KEY) || fromCookie || null;
+    if (!d) d = crypto.randomUUID();
+    localStorage.setItem(DID_KEY, d);
+    if (fromCookie !== d) document.cookie = `unsuck_did=${d}; max-age=${60 * 60 * 24 * 400}; path=/; samesite=lax; secure`;
     return d;
   } catch { return null; }
 }

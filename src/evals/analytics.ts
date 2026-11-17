@@ -4,9 +4,11 @@ import { EVENTS, EventName, FUNNEL, istDay } from '@/lib/events';
 
 const DAY = 864e5;
 
-// Known test devices that were counted before test browsers were excluded (Claude's automated runs on Nov 17:
-// 5 battle runs × 3 browsers, 3 compares, 1 failed battle run, 1 debug browser). Subtracted from user counts and labelled.
-const TEST_DEVICES: Record<string, number> = { '2026-11-17': 21 };
+// Claude's automated test browsers from Nov 17, identified exactly by their event trails (owner/friend/spectator/compare
+// test signatures, all before platform tagging). Excluded from every number. Later tests are excluded at the source.
+const TEST_IDS = ['248c05e2', '58a383f9', 'f093106a', '8f41d126', '49e1c77c', '7cf636be', '53000c2a', '5f71fbd8', '44d5194c', '85a61d24', '8abede34', '5766c049', 'a0cdf6fd', 'a81e5364', '515fc2cb', '884f7885', 'e13c1b19'];
+const isTest = (id: string) => TEST_IDS.some(p => id.startsWith(p));
+const real = (xs: string[] | null | undefined) => (xs ?? []).filter(x => !isTest(x));
 let cache: { at: number; data: unknown } | null = null;
 const CACHE_MS = 10 * 60e3; // keep Upstash's free command budget: ~100 commands per refresh, at most every 10 min
 
@@ -21,24 +23,26 @@ export async function productAnalytics(spend30Inr: number, photos: { day: string
     ...last30.map(d => ['HGETALL', `a:ev:${d}`]),
     ...evs.map(e => ['SUNION', ...last7.map(d => `a:eu:${d}:${e}`)]),
     ...evs.map(e => ['SUNION', ...last30.map(d => `a:eu:${d}:${e}`)]),
+    ['SCARD', `a:vis:${days[0]}`],
   ];
   const res = await upstash(cmds);
   let k = 0;
-  const dau = new Map(days.map(d => [d, new Set((res[k++] as string[]) ?? [])]));
+  const dau = new Map(days.map(d => [d, new Set(real(res[k++] as string[]))]));
   const firstRaw = (res[k++] as string[]) ?? []; const first = new Map<string, string>();
-  for (let i = 0; i < firstRaw.length; i += 2) first.set(firstRaw[i], firstRaw[i + 1]);
+  for (let i = 0; i < firstRaw.length; i += 2) if (!isTest(firstRaw[i])) first.set(firstRaw[i], firstRaw[i + 1]);
   const evCounts: Record<string, number> = {};
   for (let i = 0; i < 30; i++) { const h = (res[k++] as string[]) ?? []; for (let j = 0; j < h.length; j += 2) evCounts[h[j]] = (evCounts[h[j]] ?? 0) + Number(h[j + 1]); }
-  const users7 = new Map(evs.map(e => [e, new Set((res[k++] as string[]) ?? [])]));
-  const users30 = new Map(evs.map(e => [e, new Set((res[k++] as string[]) ?? [])]));
+  const users7 = new Map(evs.map(e => [e, new Set(real(res[k++] as string[]))]));
+  const users30 = new Map(evs.map(e => [e, new Set(real(res[k++] as string[]))]));
 
   const union = (ds: string[]) => { const s = new Set<string>(); ds.forEach(d => dau.get(d)?.forEach(x => s.add(x))); return s; };
-  const minus = (ds: string[]) => ds.reduce((n, d) => n + (TEST_DEVICES[d] ?? 0), 0);
-  const clamp0 = (n: number) => Math.max(0, n);
-  const DAU = clamp0(dau.get(days[0])!.size - minus([days[0]])), WAU = clamp0(union(last7).size - minus(last7)), MAU = clamp0(union(last30).size - minus(last30));
-  const newToday = clamp0([...first.values()].filter(d => d === days[0]).length - minus([days[0]]));
-  const allEver = clamp0(first.size - Object.values(TEST_DEVICES).reduce((a, b) => a + b, 0));
-  const testNote = Object.entries(TEST_DEVICES).filter(([d]) => last30.includes(d)).map(([d, n]) => `~${n} test devices on ${d.slice(5)}`).join(', ');
+  const DAU = dau.get(days[0])!.size, WAU = union(last7).size, MAU = union(last30).size;
+  const newToday = [...first.values()].filter(d => d === days[0]).length;
+  const allEver = first.size;
+  // Engaged = did anything beyond opening the app / seeing the welcome page
+  const passive = new Set(['app_open', 'welcome_view']);
+  const engaged30 = new Set<string>(); users30.forEach((s, e) => { if (!passive.has(e)) s.forEach(u => engaged30.add(u)); });
+  const visitorsToday = Number(res[k++] ?? 0);
 
   // Retention cohorts: devices first seen on day d, active again on d+1 / d+7 / d+30
   const after = (d: string, n: number) => istDay(Date.parse(d + 'T00:00:00+05:30') + n * DAY);
@@ -64,13 +68,15 @@ export async function productAnalytics(spend30Inr: number, photos: { day: string
     kpis: [
       { label: 'Active today (DAU)', value: DAU }, { label: 'Active this week (WAU)', value: WAU }, { label: 'Active this month (MAU)', value: MAU },
       { label: 'Stickiness (DAU / MAU)', value: MAU ? `${Math.round((DAU / MAU) * 100)}%` : '—' },
+      { label: 'Engaged users (30 d)', value: engaged30.size, hint: 'did more than open the welcome page' },
+      { label: 'Visitors today (cookieless)', value: visitorsToday, hint: 'network + browser hash, rotates daily' },
       { label: 'New users today', value: newToday }, { label: 'All users ever', value: allEver },
       { label: 'D1 / D7 retention (avg)', value: `${avg(cohorts.map(c => c.d1)) ?? '—'}% / ${avg(cohorts.map(c => c.d7)) ?? '—'}%` },
       { label: 'Gemini cost per active user (30 d)', value: MAU ? `₹${(spend30Inr / MAU).toFixed(2)}` : '—' },
     ],
-    dauSeries: days.slice(0, 14).reverse().map(d => ({ day: d.slice(5), users: clamp0((dau.get(d)?.size ?? 0) - (TEST_DEVICES[d] ?? 0)), photos: photos.find(p => p.day === d)?.n ?? 0 })),
+    dauSeries: days.slice(0, 14).reverse().map(d => ({ day: d.slice(5), users: dau.get(d)?.size ?? 0, photos: photos.find(p => p.day === d)?.n ?? 0 })),
     cohorts, funnel, features,
-    notes: `Anonymous device ids (random, no personal data). Production traffic only; test browsers and ?internal=1 devices excluded${testNote ? `; user counts exclude ${testNote} (funnel and features for that day still include them)` : ''}. One person on two browsers (e.g. WhatsApp's and Safari) counts twice.`,
+    notes: `Anonymous device ids (random, no personal data). Production only; the 17 Nov-17 test browsers, later test browsers and ?internal=1 devices are excluded. One person on two browsers can count twice; “Visitors (cookieless)” is the cross-check.`,
   };
   cache = { at: Date.now(), data };
   return { ...data, cachedMinAgo: 0 };
