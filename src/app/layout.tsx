@@ -37,6 +37,7 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
   themeColor: '#E14A1E',
+  viewportFit: 'cover', // lets the sheet pad for the iPhone home indicator / Safari toolbar
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

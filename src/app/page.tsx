@@ -360,7 +360,7 @@ export default function HomePage() {
 
         <div className="px-5 pt-2 relative">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={shotA.url} alt="Your shot" className="w-full max-h-[46dvh] object-cover bg-ink/10" />
+          <img src={shotA.url} alt="Your shot" className="w-full max-h-[32dvh] [@media(max-height:640px)]:max-h-[22dvh] object-cover bg-ink/10" />
           <PhotoInput
             label="Change photo"
             onPick={raw => accept(raw, f => setShotA(toShot(f)))}
@@ -373,7 +373,7 @@ export default function HomePage() {
 
         <div className="flex-1 min-h-4" />
 
-        <div className="bg-card rounded-t-3xl px-5 pt-5 pb-6 flex flex-col gap-3.5">
+        <div className="bg-card rounded-t-3xl px-7 pt-5 flex flex-col gap-3" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 28px)' }}>
           <p className="font-body font-black text-[22px] tracking-tight">Nice. Now what?</p>
 
           <div className="flex flex-wrap gap-2">
@@ -395,9 +395,9 @@ export default function HomePage() {
           {error && <p role="alert" className="font-body text-xs text-danger">{error}</p>}
 
           <SwipeAction label="Swipe to challenge" onComplete={() => swipeChallenge(shotA.file)} busy={busy === 'battle'} busyLabel="Sending…" />
-          <p className="font-body text-[11px] text-ink/45 text-center -mt-2">Opens share and copies the link</p>
+          <p className="font-body text-[11px] text-ink/45 text-center -mt-2 [@media(max-height:640px)]:hidden">Opens share and copies the link</p>
           <SwipeAction tone="secondary" label="Swipe to compare" onComplete={pickSecond} disabled={!!busy} nudge={false} />
-          <p className="font-body text-[11px] text-ink/45 text-center -mt-2">Pick your second shot, the Judge starts right away</p>
+          <p className="font-body text-[11px] text-ink/45 text-center -mt-2 [@media(max-height:640px)]:hidden">Pick your second shot, the Judge starts right away</p>
           <SwipeAction tone="secondary" label="Swipe to roast" onComplete={() => roast(shotA.file)} disabled={!!busy} nudge={false} />
         </div>
       </div>
