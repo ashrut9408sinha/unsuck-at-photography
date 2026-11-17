@@ -641,7 +641,7 @@ function parseVisuals(v: unknown): RoastVisual[] {
   const pt = (p: unknown): [number, number] => (Array.isArray(p) ? [c01(p[0]), c01(p[1])] : [0.5, 0.5]);
   const clamp = (n: unknown, a: number, b: number) => Math.min(b, Math.max(a, Number(n) || 0));
   const out: RoastVisual[] = [];
-  for (const raw of v.slice(0, 2)) {
+  for (const raw of v.slice(0, 3)) {
     const x = raw as Record<string, unknown>; const f = Math.min(2, Math.max(0, Number(x?.for) || 0));
     switch (x?.type) {
       case 'spot': { const pts = (Array.isArray(x.points) ? x.points : []).slice(0, 3).map(pt); if (pts.length) out.push({ for: f, type: 'spot', points: pts }); break; }
@@ -653,6 +653,26 @@ function parseVisuals(v: unknown): RoastVisual[] {
     }
   }
   return out;
+}
+
+// Concept → card type. If the critic leaves a mapped fix without its card, the server builds a sensible default.
+const CARD_FOR: Array<[RegExp, RoastVisual['type']]> = [
+  [/clutter|merger|edges/i, 'spot'], [/horizon|straighten/i, 'level'], [/underexposed|blown|crushed/i, 'exposure'],
+  [/light on the subject|direction|golden|backlight/i, 'light'], [/white balance|colour harmony|restraint/i, 'colour'],
+  [/motion blur|freezing|camera shake|noise/i, 'steady'],
+];
+function fillVisuals(d: { fixes: Array<{ concept?: string }>; visuals?: RoastVisual[]; move?: RoastMove }, exif?: ExifData): RoastVisual[] {
+  const out = [...(d.visuals ?? [])];
+  const target = d.move?.target ?? [0.5, 0.5] as [number, number];
+  d.fixes.forEach((f, i) => {
+    if (out.some(v => v.for === i)) return;
+    const t = CARD_FOR.find(([re]) => re.test(f.concept ?? ''))?.[1];
+    if (t === 'steady') out.push({ for: i, type: 'steady', now: exif?.shutterSpeed, try: '1/125s' });
+    else if (t === 'exposure') out.push({ for: i, type: 'exposure', ev: /blown/i.test(f.concept ?? '') ? -0.8 : 0.8, at: target });
+    else if (t === 'spot' && d.move) out.push({ for: i, type: 'spot', points: [target] });
+    // level / light / colour need numbers only the critic can judge, so no guessed default
+  });
+  return out.slice(0, 3);
 }
 
 export interface RoastDeep {
@@ -724,7 +744,7 @@ const ROAST_DEEP_PROMPT = `Critique one photo. Return ONLY JSON, plain text, no 
     {"concept": ..., "observation": ..., "fix": ...}
   ],
   "move": {"action": <"step"|"crouch"|"rise"|"closer"|"back"|"tilt"|"rotate"|"wait"|"edit">, "dir": <"left"|"right"|"up"|"down"|"cw"|"ccw"|"none">, "target": [<x 0-1>, <y 0-1>]},
-  "visuals": [<0-2 visual cards for fixes that would be clearer SHOWN on the photo. Each one of:
+  "visuals": [<one visual card per fix whose concept maps to a card (Cut the clutter, Mergers, Edges → spot · Horizon, Straighten and perspective → level · Underexposed, Blown highlights, Backlight → exposure · Light on the subject, Direction, Golden / blue hour → light · White balance, Colour harmony, Restraint → colour · Motion blur, Freezing motion, Camera shake, Noise / grain → steady). Each one of:
      {"for": <fix index 0-2>, "type": "spot", "points": [[x,y], ...up to 3 distracting elements to remove or avoid]}
      {"for": i, "type": "level", "deg": <degrees to rotate to level, + clockwise, -20..20>}
      {"for": i, "type": "exposure", "ev": <-2..2, brighter +>, "at": [x,y] where to tap to expose}
@@ -817,7 +837,8 @@ export async function roastDeep(base64: string, persona?: PersonaId, exif?: Exif
     frame: parseFrame(p.frame),
     visuals: parseVisuals(p.visuals),
   };
-  return repairAreas(out, base64, persona);
+  const repaired = await repairAreas(out, base64, persona);
+  return { ...repaired, visuals: fillVisuals(repaired, exif) };
 }
 
 // The critic sometimes gives two fixes from the same area. Replace each duplicate with one from a missing area.
