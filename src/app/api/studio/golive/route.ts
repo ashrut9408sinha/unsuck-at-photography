@@ -1,3 +1,4 @@
+import { readArchived } from '@/lib/archive';
 import { NextRequest, NextResponse } from 'next/server';
 import { promises as dnsp } from 'node:dns';
 import { execFileSync } from 'node:child_process';
@@ -42,9 +43,12 @@ export async function GET(req: NextRequest) {
   const thumb = req.nextUrl.searchParams.get('thumb');
   if (thumb) {
     try {
+      // Feed: the small Redis thumbnail while it lasts (free reads), then the permanent archive
       const [b64] = await upstash([['GET', `tele:thumb:${thumb}`]]) as [string | null];
-      if (!b64) return new NextResponse(null, { status: 404 });
-      return new NextResponse(new Uint8Array(Buffer.from(b64, 'base64')), { headers: { 'Content-Type': 'image/jpeg' } });
+      if (b64) return new NextResponse(new Uint8Array(Buffer.from(b64, 'base64')), { headers: { 'Content-Type': 'image/jpeg' } });
+      const photo = req.nextUrl.searchParams.get('photo') || `production/roasts/backfill/${thumb.replace(/[^\w-]/g, '')}.jpg`;
+      const full = await readArchived(photo).catch(() => null);
+      return full ? new NextResponse(full as BodyInit, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=604800' } }) : new NextResponse(null, { status: 404 });
     } catch { return new NextResponse(null, { status: 404 }); }
   }
 
@@ -73,7 +77,7 @@ export async function GET(req: NextRequest) {
   const checks: Array<{ id: string; label: string; ok: boolean | null; detail: string }> = [];
   let calls: Row[] = [], roasts: Row[] = [], connected = true, connErr = '';
   try {
-    const [c, r] = await upstash([['LRANGE', 'tele:calls', 0, 1999], ['LRANGE', 'tele:roasts', 0, 199]]) as [string[], string[]];
+    const [c, r] = await upstash([['LRANGE', 'tele:calls', 0, 1999], ['LRANGE', 'tele:roasts', 0, 19999]]) as [string[], string[]];
     calls = (c ?? []).map(s => JSON.parse(s)); roasts = (r ?? []).map(s => JSON.parse(s));
   } catch (e) { connected = false; connErr = (e as Error).message; }
 
@@ -174,7 +178,7 @@ export async function GET(req: NextRequest) {
     benchmark: await benchmarkHistory(),
     evalRun: run ? { at: run.at, n: run.n, passRate: run.passRate, spentInr: run.spentInr, budgetInr: run.budgetInr, stoppedForBudget: run.stoppedForBudget, judgeModel: run.judgeModel, byCheck: run.byCheck, worst: run.worst, recommendations: run.recommendations } : null,
     agents: Object.values(agents).sort((a, b) => b.inr - a.inr),
-    feed: roasts.slice(0, 60).map(r => ({ ...r, eval: evals.get(String(r.id)) ?? null, thumbUrl: r.thumb ? `/api/studio/golive?thumb=${encodeURIComponent(String(r.id))}` : null })),
+    feed: roasts.map(r => ({ ...r, eval: evals.get(String(r.id)) ?? null, thumbUrl: r.thumb || r.photo ? `/api/studio/golive?thumb=${encodeURIComponent(String(r.id))}${r.photo ? `&photo=${encodeURIComponent(String(r.photo))}` : ''}` : null })),
     recentFailures: failed.slice(0, 10).map(f => ({ ts: f.ts, label: f.label, model: f.model, error: f.error })),
   });
 }

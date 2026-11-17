@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { archivePhoto, archiveRecord } from '@/lib/archive';
 import { createBattle, getBattle, updateBattle } from '@/lib/battleStore';
 import { judgeBattle, isQuotaError } from '@/lib/claude';
 import { BattleState, BattleMetric, PersonaId } from '@/types';
@@ -104,6 +105,7 @@ export async function POST(req: NextRequest) {
         createdAt: Date.now(),
       };
       await createBattle(state);
+      archivePhoto('battles', `${id}-A`, base64);
       return NextResponse.json({ id });
     }
 
@@ -168,6 +170,8 @@ export async function POST(req: NextRequest) {
         ...(both ? { scores: { A: both[0].score, B: both[1].score }, criteria: { A: both[0].criteria, B: both[1].criteria } } : {}),
       });
 
+      archivePhoto('battles', `${id}-B`, base64);
+      archiveRecord('battles', id, { id, metric: battle.metric, persona: battle.persona, ownerName: battle.ownerName, opponentName, createdAt: battle.createdAt, resolvedAt: Date.now(), verdict, scores: both ? { A: both[0].score, B: both[1].score } : undefined });
       return NextResponse.json({ verdict });
     }
 

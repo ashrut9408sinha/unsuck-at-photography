@@ -338,7 +338,7 @@ function RoastInner() {
         <div className="flex-1" />
         <button type="button" onClick={challenge} className={btnPrimary}>Challenge a friend with it →</button>
         <button type="button" onClick={() => (demo ? start(null) : router.push('/'))} className={btnSecondary}>{demo ? 'Replay the demo' : 'Roast another'}</button>
-        <p className="font-body text-[11px] text-ink/40 text-center -mt-1">Roasts and a small copy of the photo are kept 30 days to make the Judge better.</p>
+        <p className="font-body text-[11px] text-ink/40 text-center -mt-1">We keep your photo and its roast to make the Judge better. Never shown to anyone else.</p>
       </div>
     );
   }

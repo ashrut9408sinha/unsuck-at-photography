@@ -9,8 +9,8 @@ import { CURRENT_JUDGE } from '@/evals/versions';
 const CALLS = 'tele:calls';
 const ROASTS = 'tele:roasts';
 const KEEP_CALLS = 2000;
-const KEEP_ROASTS = 1000;
-const THUMB_TTL = 60 * 60 * 24 * 30; // roast thumbnails: 30 days (the roast screen says so)
+const KEEP_ROASTS = 20000; // ~1.5 KB each; the photos themselves live in the Blob archive
+const THUMB_TTL = 60 * 60 * 24 * 30; // small Redis thumbnail for a fast feed; the full photo is archived permanently
 
 export const ENV = process.env.VERCEL_ENV || 'local';
 
@@ -36,12 +36,12 @@ export function logCall(c: CallRow) {
 
 export interface RoastRow {
   id: string; key?: string; persona: string; score: number; criteria?: Record<string, number>; roastLine?: string;
-  fixes: Array<{ concept?: string; fix: string }>; praise?: string; move?: string; frame?: string; exif?: string; ms: number;
+  fixes: Array<{ concept?: string; fix: string }>; praise?: string; move?: string; frame?: string; exif?: string; ms: number; photo?: string;
 }
 
 // The roast line comes from a separate (faster) call; Studio joins it to the roast by id
 export function logRoastLine(id: string, line: string, persona: string) {
-  later(async () => { const r = redis(); if (!r) return; await r.set(`tele:line:${id}:${persona}`, line.slice(0, 300), 'EX', THUMB_TTL); });
+  later(async () => { const r = redis(); if (!r) return; await r.set(`tele:line:${id}:${persona}`, line.slice(0, 300)); });
 }
 
 // Same photo judged again (served from memory): count it on the original card instead of adding a new one

@@ -1,3 +1,4 @@
+import { archivePhoto, archiveRecord } from '@/lib/archive';
 import { NextRequest, NextResponse, after } from 'next/server';
 import fs from 'node:fs/promises';
 import { roastFast, roastAdjust, isQuotaError, RoastDeep } from '@/lib/claude';
@@ -61,12 +62,14 @@ export async function POST(req: NextRequest) {
       // For Studio's Go live tab: the critique, plus a small thumbnail kept 30 days (once per photo; repeats only count)
       const internal = req.headers.get('x-unsuck-internal') === '1'; // test scripts: never stored as a user roast
       if (internal) { /* not logged */ } else if (cached && key) logRepeat(key); else logRoast({
+        photo: archivePhoto('roasts', sessionId, body.base64),
         id: sessionId, key: key ?? undefined, persona, score: deep.score, criteria: deep.criteria, roastLine: clip(body.roastLine, 300),
         fixes: deep.fixes.map(f => ({ concept: f.concept, fix: f.fix })), praise: deep.praise,
         move: deep.move ? `${deep.move.action} ${deep.move.dir}` : undefined, frame: deep.frame?.technique,
         exif: exif?.hasExif ? [exif.shutterSpeed, exif.iso && `ISO ${exif.iso}`, exif.aperture && `f/${exif.aperture}`, exif.focalLength && `${exif.focalLength}mm`, exif.takenAt].filter(Boolean).join(' · ') : undefined,
         ms: cached ? 0 : Date.now() - started,
       }, typeof body.thumb === 'string' && body.thumb.length < 80_000 ? body.thumb : undefined);
+      if (!internal && !(cached && key)) archiveRecord('roasts', sessionId, { ts: Date.now(), env: process.env.VERCEL_ENV || 'local', persona, key, exif, deep });
       return NextResponse.json(deep);
     }
 
