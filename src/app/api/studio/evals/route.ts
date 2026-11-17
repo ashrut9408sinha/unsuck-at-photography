@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { runEvals, latestRun, Roast } from '@/evals/agent';
 import { upstash, localOnly } from '@/evals/prod';
 import { versionAt, JUDGE_VERSIONS } from '@/evals/versions';
+import { runBenchmark } from '@/evals/benchmark';
 
 // Studio's "Run evals" (local development only). Grades recent production roasts; results stay on this Mac.
 export const dynamic = 'force-dynamic';
@@ -17,6 +18,7 @@ export async function POST(req: NextRequest) {
   const key = process.env.EVAL_GOOGLE_API_KEY || process.env.GOOGLE_API_KEY;
   if (!key) return NextResponse.json({ error: 'The eval agent needs a Gemini key: add GOOGLE_API_KEY to .env.local, then restart npm run dev.' });
   const body = await req.json().catch(() => ({}));
+  if (body.benchmark) return NextResponse.json({ run: await runBenchmark(key) }); // the fixed exam (~₹7)
   const limit = Math.min(50, Math.max(1, Number(body.limit) || 12));
   const budgetInr = Math.min(10, Math.max(0.5, Number(body.budgetInr) || 10)); // hard cap: never more than ₹10 a run
   let roasts: Roast[];

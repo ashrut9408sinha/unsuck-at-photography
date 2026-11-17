@@ -118,8 +118,8 @@ async function recommend(failures: Array<{ check: string; note?: string }>, key:
 }
 
 // ---------- a run ----------
-export async function runEvals(opts: { roasts: Roast[]; thumb: (id: string) => Promise<string | null>; budgetInr: number; key: string }): Promise<EvalRun> {
-  const { roasts, thumb, budgetInr, key } = opts;
+export async function runEvals(opts: { roasts: Roast[]; thumb: (id: string) => Promise<string | null>; budgetInr: number; key: string; save?: boolean }): Promise<EvalRun> {
+  const { roasts, thumb, budgetInr, key, save = true } = opts;
   const PER_CALL_GUARD = 0.5; // never start a judge call that could push past the cap
   let spent = 0, stopped = false;
   const results: RoastEval[] = [];
@@ -152,6 +152,7 @@ export async function runEvals(opts: { roasts: Roast[]; thumb: (id: string) => P
     worst: results.filter(r => !r.pass).map(r => ({ id: r.id, failed: r.checks.filter(c => c.pass === false).map(c => c.id) })).sort((a, b) => b.failed.length - a.failed.length).slice(0, 3),
     results,
   };
+  if (!save) return run; // benchmark runs are saved separately and don't create ideas
   await proposeToStudio(run);
   await fs.mkdir(RESULTS_DIR, { recursive: true });
   await fs.writeFile(path.join(RESULTS_DIR, 'latest.json'), JSON.stringify(run, null, 1));

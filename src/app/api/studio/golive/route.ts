@@ -3,7 +3,8 @@ import { promises as dnsp } from 'node:dns';
 import { execFileSync } from 'node:child_process';
 import { latestRun } from '@/evals/agent';
 import { versionHistory } from '@/evals/history';
-import { CURRENT_JUDGE } from '@/evals/versions';
+import { CURRENT_JUDGE, JUDGE_VERSIONS } from '@/evals/versions';
+import { benchmarkHistory } from '@/evals/benchmark';
 import { productAnalytics } from '@/evals/analytics';
 import { istDay } from '@/lib/events';
 import { upstash } from '@/evals/prod';
@@ -166,6 +167,8 @@ export async function GET(req: NextRequest) {
   const evals = new Map((run?.results ?? []).map(e => [e.id, e]));
   return NextResponse.json({
     env: envWanted, checks, kpis, product, judgeVersions: await versionHistory(), currentJudge: CURRENT_JUDGE,
+    evalImprovements: JUDGE_VERSIONS.filter(v => v.fromEval).map(v => ({ id: v.id, since: v.since, ...v.fromEval })),
+    benchmark: await benchmarkHistory(),
     evalRun: run ? { at: run.at, n: run.n, passRate: run.passRate, spentInr: run.spentInr, budgetInr: run.budgetInr, stoppedForBudget: run.stoppedForBudget, judgeModel: run.judgeModel, byCheck: run.byCheck, worst: run.worst, recommendations: run.recommendations } : null,
     agents: Object.values(agents).sort((a, b) => b.inr - a.inr),
     feed: roasts.slice(0, 60).map(r => ({ ...r, eval: evals.get(String(r.id)) ?? null, thumbUrl: r.thumb ? `/api/studio/golive?thumb=${encodeURIComponent(String(r.id))}` : null })),

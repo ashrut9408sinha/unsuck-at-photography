@@ -940,6 +940,27 @@
    "text": "Identify and rank the single most visually damaging defect in the photo as the top fix, verifying technical claims (like horizon tilt) against visual evidence before recommending adjustments.",
    "source": "Eval run 2026-11-17: 64% pass over 22 roasts",
    "status": "open"
+  },
+  {
+   "id": "eval-1794937072444-0",
+   "node": "roast_deep",
+   "text": "Before generating critique, list only the concrete objects, people, and lighting visibly present in the image and prohibit referencing any unlisted elements.",
+   "source": "Eval run 2026-11-17: 64% pass over 22 roasts",
+   "status": "open"
+  },
+  {
+   "id": "eval-1794937072444-1",
+   "node": "roast_deep",
+   "text": "Always provide exactly three fixes, explicitly requiring that each fix targets a distinct critique category such as composition, lighting, or subject matter.",
+   "source": "Eval run 2026-11-17: 64% pass over 22 roasts",
+   "status": "open"
+  },
+  {
+   "id": "eval-1794937072444-2",
+   "node": "roast_deep",
+   "text": "Prioritize the most visually dominant defect in the frame as the top fix rather than minor technical flaws.",
+   "source": "Eval run 2026-11-17: 64% pass over 22 roasts",
+   "status": "open"
   }
  ],
  "features": [
