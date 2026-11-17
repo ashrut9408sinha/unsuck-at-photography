@@ -77,6 +77,25 @@ export async function GET(req: NextRequest) {
   const mine = (x: Row) => envWanted === 'all' || (x.env ?? 'production') === envWanted;
   calls = calls.filter(mine); roasts = roasts.filter(mine);
 
+  // One card per photo: older duplicates (same critique + score, logged before repeats were counted) are merged
+  {
+    const seen = new Map<string, Row>();
+    roasts = roasts.filter(r => {
+      const fixes = (r.fixes as Array<{ fix: string }> | undefined)?.map(f => f.fix).join('|') ?? '';
+      const sig = `${r.score}|${fixes}`;
+      const first = seen.get(sig);
+      if (first) { first.scans = ((first.scans as number) ?? 1) + 1; return false; }
+      seen.set(sig, r); return true;
+    });
+    const keyed = roasts.filter(r => r.key);
+    if (connected && keyed.length) {
+      try {
+        const counts = await upstash(keyed.map(r => ['GET', `tele:repeat:${r.key}`])) as Array<string | null>;
+        keyed.forEach((r, i) => { r.scans = ((r.scans as number) ?? 1) + (Number(counts[i]) || 0); });
+      } catch { /* counts are optional */ }
+    }
+  }
+
   // Join each roast to its roast line (separate, faster call)
   if (connected && roasts.length) {
     try {

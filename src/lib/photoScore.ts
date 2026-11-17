@@ -24,16 +24,24 @@ export async function photoKey(base64: string): Promise<string | null> {
   try { return createHash('sha256').update(base64).digest('hex').slice(0, 32); } catch { return null; }
 }
 
-// 32×32 grayscale, normalised to zero mean / unit variance (so brightness differences don't matter)
-async function signature(base64: string): Promise<number[] | null> {
+// 32×32 grayscale normalised to zero mean / unit variance (brightness-proof), plus colourfulness,
+// so a black-and-white edit never counts as the same photo as its colour original
+type Sig = { v: number[]; c: number };
+async function signature(base64: string): Promise<Sig | null> {
   try {
-    const px = await sharp(Buffer.from(base64, 'base64')).rotate().resize(32, 32, { fit: 'fill' }).grayscale().raw().toBuffer();
-    const v = Array.from(px); const m = v.reduce((a, b) => a + b, 0) / v.length;
-    const sd = Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / v.length) || 1;
-    return v.map(x => Math.round(((x - m) / sd) * 100) / 100);
+    const { data } = await sharp(Buffer.from(base64, 'base64')).rotate().resize(32, 32, { fit: 'fill' }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const gray: number[] = []; let chroma = 0;
+    for (let i = 0; i < data.length; i += 3) {
+      const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+      gray.push(0.299 * r + 0.587 * g + 0.114 * b); chroma += (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
+    }
+    const m = gray.reduce((a, b) => a + b, 0) / gray.length;
+    const sd = Math.sqrt(gray.reduce((a, b) => a + (b - m) ** 2, 0) / gray.length) || 1;
+    return { v: gray.map(x => Math.round(((x - m) / sd) * 100) / 100), c: Math.round((chroma / gray.length) * 1000) / 1000 };
   } catch { return null; }
 }
 const correlation = (a: number[], b: number[]) => a.reduce((s, x, i) => s + x * (b[i] ?? 0), 0) / a.length;
+const SAME_COLOUR = 0.05; // colourfulness 0 (B&W) … ~0.4 (vivid); copies differ by ~0.01
 const SAME_PHOTO = 0.93; // unrelated photos, even two dark ones, correlate far lower
 
 async function dhash(base64: string): Promise<string | null> {
@@ -48,12 +56,12 @@ async function dhash(base64: string): Promise<string | null> {
 }
 
 // v2 namespace: the v1 cache (tolerant dHash only) could return another photo's critique; it is never read again
-const k = (key: string) => `${ENV}:crit3:${key}`;
+const k = (key: string) => `${ENV}:crit4:${key}`;
 
 // Re-saved or resized copies (e.g. forwarded on WhatsApp) can flip a few fingerprint bits, so lookups are tolerant:
 // the 64 bits are split into 4 bands; a stored photo sharing any band is a candidate, and it matches if ≤ 6 bits differ.
 const BANDS = 4, MAX_DIST = 12; // dHash only nominates candidates now; the pixel correlation decides
-const bandsOf = (dh: string) => Array.from({ length: BANDS }, (_, i) => `${ENV}:crit3:band:${i}:${dh.slice(i * 4, i * 4 + 4)}`);
+const bandsOf = (dh: string) => Array.from({ length: BANDS }, (_, i) => `${ENV}:crit4:band:${i}:${dh.slice(i * 4, i * 4 + 4)}`);
 const hamming = (a: string, b: string) => { let n = 0; for (let i = 0; i < a.length; i++) { let x = parseInt(a[i], 16) ^ parseInt(b[i] ?? '0', 16); while (x) { n += x & 1; x >>= 1; } } return n; };
 
 // Exact key first; otherwise a re-saved copy: candidates by dHash, confirmed by pixel correlation
@@ -68,7 +76,8 @@ async function resolveKey(r: Redis, key: string, base64?: string): Promise<strin
   for (const c of cands) {
     const [cdh, ckey] = c.split('|'); if (!cdh || !ckey || hamming(cdh, dh) > MAX_DIST) continue;
     const raw = await r.get(`${k(ckey)}:sig`); if (!raw) continue;
-    const cc = correlation(sig, JSON.parse(raw)); if (cc >= bestC) { best = ckey; bestC = cc; }
+    const other = JSON.parse(raw) as Sig; if (!other.v || Math.abs(other.c - sig.c) > SAME_COLOUR) continue;
+    const cc = correlation(sig.v, other.v); if (cc >= bestC) { best = ckey; bestC = cc; }
   }
   return best;
 }

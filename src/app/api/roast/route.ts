@@ -2,7 +2,7 @@ import { NextRequest, NextResponse, after } from 'next/server';
 import fs from 'node:fs/promises';
 import { roastFast, roastAdjust, isQuotaError, RoastDeep } from '@/lib/claude';
 import { trackPhoto, trackError } from '@/lib/analytics';
-import { logRoast, logRoastLine } from '@/lib/telemetry';
+import { logRoast, logRoastLine, logRepeat } from '@/lib/telemetry';
 import { guardGemini, cleanId, clip, MAX_IMAGE_B64 } from '@/lib/guard';
 import { photoKey, cachedCritique, scorePhoto, cachedLine, saveLine } from '@/lib/photoScore';
 import { PersonaId } from '@/types';
@@ -58,9 +58,9 @@ export async function POST(req: NextRequest) {
       const exif = e ? { hasExif: !!e.hasExif, iso: num(e.iso), aperture: num(e.aperture), focalLength: num(e.focalLength), shutterSpeedRaw: num(e.shutterSpeedRaw), shutterSpeed: clip(e.shutterSpeed, 12), camera: clip(e.camera, 40), lens: clip(e.lens, 40), takenAt: clip(e.takenAt, 5) } : undefined;
       const { deep, cached } = await scorePhoto(body.base64, { persona, exif, key });
       after(() => trackPhoto(sessionId));
-      // For Studio's Go live tab: the critique, plus a small thumbnail kept 30 days
-      logRoast({
-        id: sessionId, persona, score: deep.score, criteria: deep.criteria, roastLine: clip(body.roastLine, 300),
+      // For Studio's Go live tab: the critique, plus a small thumbnail kept 30 days (once per photo; repeats only count)
+      if (cached && key) logRepeat(key); else logRoast({
+        id: sessionId, key: key ?? undefined, persona, score: deep.score, criteria: deep.criteria, roastLine: clip(body.roastLine, 300),
         fixes: deep.fixes.map(f => ({ concept: f.concept, fix: f.fix })), praise: deep.praise,
         move: deep.move ? `${deep.move.action} ${deep.move.dir}` : undefined, frame: deep.frame?.technique,
         exif: exif?.hasExif ? [exif.shutterSpeed, exif.iso && `ISO ${exif.iso}`, exif.aperture && `f/${exif.aperture}`, exif.focalLength && `${exif.focalLength}mm`, exif.takenAt].filter(Boolean).join(' · ') : undefined,

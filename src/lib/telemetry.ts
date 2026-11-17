@@ -34,13 +34,18 @@ export function logCall(c: CallRow) {
 }
 
 export interface RoastRow {
-  id: string; persona: string; score: number; criteria?: Record<string, number>; roastLine?: string;
+  id: string; key?: string; persona: string; score: number; criteria?: Record<string, number>; roastLine?: string;
   fixes: Array<{ concept?: string; fix: string }>; praise?: string; move?: string; frame?: string; exif?: string; ms: number;
 }
 
 // The roast line comes from a separate (faster) call; Studio joins it to the roast by id
 export function logRoastLine(id: string, line: string, persona: string) {
   later(async () => { const r = redis(); if (!r) return; await r.set(`tele:line:${id}:${persona}`, line.slice(0, 300), 'EX', THUMB_TTL); });
+}
+
+// Same photo judged again (served from memory): count it on the original card instead of adding a new one
+export function logRepeat(photoKey: string) {
+  later(async () => { const r = redis(); if (!r) return; await r.multi().incr(`tele:repeat:${photoKey}`).expire(`tele:repeat:${photoKey}`, THUMB_TTL).exec(); });
 }
 
 export function logRoast(row: RoastRow, thumbB64?: string) {
