@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { runEvals, latestRun, Roast } from '@/evals/agent';
 import { upstash, localOnly } from '@/evals/prod';
+import { versionAt, JUDGE_VERSIONS } from '@/evals/versions';
 
 // Studio's "Run evals" (local development only). Grades recent production roasts; results stay on this Mac.
 export const dynamic = 'force-dynamic';
@@ -20,8 +21,13 @@ export async function POST(req: NextRequest) {
   const budgetInr = Math.min(10, Math.max(0.5, Number(body.budgetInr) || 10)); // hard cap: never more than ₹10 a run
   let roasts: Roast[];
   try {
-    const [raw] = await upstash([['LRANGE', 'tele:roasts', 0, limit * 3]]) as [string[]];
-    roasts = (raw ?? []).map(s => JSON.parse(s) as Roast).filter(r => (r.env ?? 'production') === (body.env || 'production')).slice(0, limit);
+    const perVersion = Math.min(6, Math.max(0, Number(body.perVersion) || 0));
+    const [raw] = await upstash([['LRANGE', 'tele:roasts', 0, perVersion ? 999 : limit * 3]]) as [string[]];
+    const all = (raw ?? []).map(s => JSON.parse(s) as Roast).filter(r => (r.env ?? 'production') === (body.env || 'production'));
+    if (perVersion) {
+      // A few roasts from EVERY Judge version, graded as they were produced, so versions can be compared
+      roasts = JUDGE_VERSIONS.flatMap(v => all.filter(r => ((r as { judge?: string }).judge ?? versionAt(r.ts)) === v.id).slice(0, perVersion));
+    } else roasts = all.slice(0, limit);
     const lines = roasts.length ? await upstash(roasts.map(r => ['GET', `tele:line:${r.id}:${r.persona ?? 'friend'}`])) as Array<string | null> : [];
     roasts.forEach((r, i) => { if (!r.roastLine && lines[i]) r.roastLine = lines[i]!; });
   } catch (e) {

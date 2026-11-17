@@ -10,6 +10,5 @@ Written by Studio. Implement each item, then mark it built in studio/instruction
 - [ ] **Critique agent** (`roast_deep`, imwkywjtf): Ensure the three suggested fixes each target an entirely different domain, specifically selecting exactly one fix from three distinct categories such as lighting, composition, and subject posing. (from research: Eval run 2026-11-17: 25% pass over 12 roasts)
 - [ ] **Critique agent** (`roast_deep`, imwkywka6): Verify that every observation and roast line accurately describes elements genuinely visible in the image rather than hallucinating generic photo flaws. (from research: Eval run 2026-11-17: 25% pass over 12 roasts)
 
-## Draft edits that need code (2)
-- `b_pick` enabled: undefined → false
-- `b_pick` enabled: false → true
+## Draft edits that need code (0)
+_none_

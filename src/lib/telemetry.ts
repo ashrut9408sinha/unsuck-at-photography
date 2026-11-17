@@ -1,6 +1,7 @@
 import Redis from 'ioredis';
 import { after } from 'next/server';
 import { estimateInr } from '@/lib/pricing';
+import { CURRENT_JUDGE } from '@/evals/versions';
 
 // What Studio's Go live tab reads: one row per Gemini call, one per roast, tagged with where it ran.
 // Logging is fire-and-forget: it never delays a response and never throws into one.
@@ -51,7 +52,7 @@ export function logRepeat(photoKey: string) {
 export function logRoast(row: RoastRow, thumbB64?: string) {
   later(async () => {
     const r = redis(); if (!r) return;
-    const m = r.multi().lpush(ROASTS, JSON.stringify({ ts: Date.now(), env: ENV, ...row, thumb: !!thumbB64 })).ltrim(ROASTS, 0, KEEP_ROASTS - 1);
+    const m = r.multi().lpush(ROASTS, JSON.stringify({ ts: Date.now(), env: ENV, judge: CURRENT_JUDGE, ...row, thumb: !!thumbB64 })).ltrim(ROASTS, 0, KEEP_ROASTS - 1);
     if (thumbB64 && thumbB64.length < 80_000) m.set(`tele:thumb:${row.id}`, thumbB64, 'EX', THUMB_TTL);
     await m.exec();
   });

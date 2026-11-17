@@ -6,6 +6,7 @@ import path from 'node:path';
 import { canonicalConcept } from '@/lib/photoConcepts';
 import { SCORE_WEIGHTS, WEAKEST_LINK_GAP } from '@/lib/scoreWeights';
 import { estimateInr } from '@/lib/pricing';
+import { versionAt } from '@/evals/versions';
 
 export const JUDGE_MODEL = process.env.EVAL_JUDGE_MODEL || 'gemini-3.8-flash'; // a different tier from the critic (Argon / Flash-Lite)
 const RESULTS_DIR = path.join(process.cwd(), 'evals', 'results');
@@ -15,7 +16,7 @@ export interface Roast {
   fixes: Array<{ concept?: string; fix: string }>; praise?: string; move?: string; frame?: string; exif?: string;
 }
 export interface Check { id: string; label: string; pass: boolean | null; note?: string }
-export interface RoastEval { id: string; ts: number; score: number; pass: boolean; checks: Check[]; judgeInr: number; better?: { roastLine?: string; topFix?: string } }
+export interface RoastEval { id: string; ts: number; judge?: string; score: number; pass: boolean; checks: Check[]; judgeInr: number; better?: { roastLine?: string; topFix?: string } }
 export interface EvalRun {
   at: number; judgeModel: string; budgetInr: number; spentInr: number; stoppedForBudget: boolean; n: number;
   passRate: number; byCheck: Array<{ id: string; label: string; pass: number; fail: number; unknown: number }>;
@@ -134,7 +135,7 @@ export async function runEvals(opts: { roasts: Roast[]; thumb: (id: string) => P
       } else checks.push({ id: 'J', label: 'Judge call', pass: null, note: 'no thumbnail (older than 30 days, or a battle)' });
     }
     const gating = checks.filter(c => c.id.startsWith('C') || c.id === 'R1' || GATING.includes(c.id));
-    results.push({ id: r.id, ts: r.ts, score: r.score, checks, judgeInr, better, pass: gating.every(c => c.pass !== false) });
+    results.push({ id: r.id, ts: r.ts, judge: (r as { judge?: string }).judge ?? versionAt(r.ts), score: r.score, checks, judgeInr, better, pass: gating.every(c => c.pass !== false) });
   }
   const ids = [...new Set(results.flatMap(r => r.checks.map(c => c.id)))];
   const byCheck = ids.map(id => {
