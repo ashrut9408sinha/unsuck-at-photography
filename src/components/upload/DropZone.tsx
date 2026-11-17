@@ -44,7 +44,7 @@ export default function DropZone() {
       <input
         id={INPUT_ID}
         type="file"
-        accept="image/*"
+        accept="image/*,.heic,.heif,.avif,.webp,.tif,.tiff"
         multiple
         className="sr-only"
         onChange={e => handleFiles(e.target.files)}

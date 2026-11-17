@@ -347,7 +347,7 @@ function BattlePageInner() {
       <label className={`${btnPrimary} cursor-pointer ${submitting ? 'opacity-60 pointer-events-none' : ''}`} aria-busy={submitting}>
         <input
           type="file"
-          accept="image/*"
+          accept="image/*,.heic,.heif,.avif,.webp,.tif,.tiff"
           className="sr-only"
           disabled={submitting}
           onChange={e => { const f = e.target.files?.[0]; if (f) handleOpponentUpload(f); e.target.value = ''; }}

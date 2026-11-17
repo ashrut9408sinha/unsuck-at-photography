@@ -33,6 +33,12 @@ export async function GET(req: NextRequest) {
     } catch { return new NextResponse(null, { status: 404 }); }
   }
 
+  // Raw recent calls (agent, model, ms, tokens) for latency investigations
+  if (req.nextUrl.searchParams.get('calls') === '1') {
+    const [c] = await upstash([['LRANGE', 'tele:calls', 0, 79]]) as [string[]];
+    return NextResponse.json((c ?? []).map(x => JSON.parse(x)));
+  }
+
   // Per-device breakdown (anonymous ids, shortened): which events each device triggered, platform, first day
   if (req.nextUrl.searchParams.get('devices') === '1') {
     const { EVENTS } = await import('@/lib/events');
@@ -43,7 +49,7 @@ export async function GET(req: NextRequest) {
     const toMap = (a: string[] | null) => { const m = new Map<string, string>(); for (let i = 0; a && i < a.length; i += 2) m.set(a[i], a[i + 1]); return m; };
     const first = toMap(res[k++] as string[]), plat = toMap(res[k++] as string[]);
     const did: Record<string, string[]> = {};
-    for (const d of days) for (const e of evs) for (const u of ((res[k++] as string[]) ?? [])) (did[u] ??= []).push(e);
+    for (let di = 0; di < days.length; di++) for (const e of evs) for (const u of ((res[k++] as string[]) ?? [])) (did[u] ??= []).push(e);
     return NextResponse.json([...ids].map(u => ({ id: u.slice(0, 8), first: first.get(u), platform: plat.get(u) ?? '?', events: [...new Set(did[u] ?? [])] })));
   }
 

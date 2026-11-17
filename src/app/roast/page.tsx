@@ -27,7 +27,7 @@ interface Deep { score: number; criteria?: Criteria; praise?: string; fixes: Arr
 interface Adjust { score: number; reason: string }
 type Phase = 'empty' | 'looking' | 'line' | 'lift' | 'card';
 
-const DEEP_TIMEOUT_MS = 25000;
+const DEEP_TIMEOUT_MS = 32000; // covers the backup critique on a slow call
 const WORD_MS = 70; // stagger between words of the roast line
 
 // Phase changes that move the photo run as a View Transition, so it glides instead of jumping
@@ -247,7 +247,7 @@ function RoastInner() {
         {deepError && <p role="alert" className="font-body text-sm text-danger mb-4 -mt-4">{deepError}</p>}
         <div className="flex justify-center">
           <label className="w-60 h-60 rounded-full bg-ink text-panel flex flex-col items-center justify-center gap-2.5 cursor-pointer touch-manipulation active:opacity-80">
-            <input type="file" accept="image/*" className="sr-only" onChange={e => { const f = e.target.files?.[0]; if (f) start(f); e.target.value = ''; }} />
+            <input type="file" accept="image/*,.heic,.heif,.avif,.webp,.tif,.tiff" className="sr-only" onChange={e => { const f = e.target.files?.[0]; if (f) start(f); e.target.value = ''; }} />
             <span className="font-body font-black text-[64px] leading-[0.8]" aria-hidden="true">＋</span>
             <span className="font-body font-black text-xs tracking-[0.12em]">ADD YOUR SHOT</span>
           </label>

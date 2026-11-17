@@ -28,7 +28,7 @@ type Stage = 'home' | 'pick' | 'compare' | 'compared';
 function pickPhoto(onPick: (f: File) => void) {
   const i = document.createElement('input');
   i.type = 'file';
-  i.accept = 'image/*';
+  i.accept = 'image/*,.heic,.heif,.avif,.webp,.tif,.tiff';
   i.onchange = () => { const f = i.files?.[0]; if (f) onPick(f); };
   i.click();
 }
@@ -45,7 +45,7 @@ function PhotoInput({ onPick, className, children, label, disabled }: {
     <label className={`${className} cursor-pointer touch-manipulation ${disabled ? 'opacity-50 pointer-events-none' : ''}`} aria-label={label}>
       <input
         type="file"
-        accept="image/*"
+        accept="image/*,.heic,.heif,.avif,.webp,.tif,.tiff"
         className="sr-only"
         disabled={disabled}
         onChange={e => { const f = e.target.files?.[0]; if (f) onPick(f); e.target.value = ''; }}

@@ -15,6 +15,9 @@ const TRIAGE_MODEL = 'gemini-2.5-flash';
 // The new roast: a fast model writes the line while a deep model writes the fixes (bake-off, Nov 17)
 const ROAST_FAST_MODEL = process.env.ROAST_FAST_MODEL || 'gemini-3.5-flash-lite';
 const ROAST_DEEP_MODEL = process.env.ROAST_DEEP_MODEL || 'gemini-4-argon';
+// Backup for the slow tail: if the critique hasn't answered in HEDGE_MS, the same request also goes here; first answer wins
+const ROAST_DEEP_BACKUP = process.env.ROAST_DEEP_BACKUP || 'gemini-3.1-pro-preview';
+const HEDGE_MS = Number(process.env.ROAST_HEDGE_MS) || 12000;
 
 function describeBrightnessZones(zones: BrightnessZone[]): string {
   if (!zones.length) return '';
@@ -745,8 +748,18 @@ function describeSettings(exif?: ExifData & { takenAt?: string }): string {
 export async function roastDeep(base64: string, persona?: PersonaId, exif?: ExifData & { takenAt?: string }): Promise<RoastDeep> {
   const system = `${getPersona(persona).systemPreamble}\n\n${ROAST_DEEP_PROMPT}`;
   // Temperature 0: scoring the same photo twice should give the same answer (plus the per-photo cache)
-  const text = await generate('roast-deep', ROAST_DEEP_MODEL, system, 'low',
-    [{ inlineData: { mimeType: 'image/jpeg', data: base64 } }, { text: `${describeSettings(exif)}\nReturn the JSON.` }], 2, 0);
+  const content: Part[] = [{ inlineData: { mimeType: 'image/jpeg', data: base64 } }, { text: `${describeSettings(exif)}\nReturn the JSON.` }];
+  const primary = generate('roast-deep', ROAST_DEEP_MODEL, system, 'low', content, 1, 0);
+  let hedgeTimer: ReturnType<typeof setTimeout> | undefined;
+  const backup = new Promise<string>((resolve, reject) => {
+    hedgeTimer = setTimeout(() => { generate('roast-deep-backup', ROAST_DEEP_BACKUP, system, 'low', content, 1, 0).then(resolve, reject); }, HEDGE_MS);
+  });
+  // Out of credits/quota: fail now (the backup would fail the same way) instead of waiting for the hedge
+  const guarded = primary.catch(err => { if (isQuotaError(err)) { clearTimeout(hedgeTimer); } throw err; });
+  // First good answer wins; if one fails, wait for the other. Both failed → surface the primary's error.
+  const text = await Promise.any([guarded, backup])
+    .catch((e: unknown) => { throw (e as { errors?: unknown[] })?.errors?.[0] ?? e; })
+    .finally(() => clearTimeout(hedgeTimer));
   const p = safeParse(text);
   if (!p) throw new Error('roast-deep: unparseable response');
   const cr = (p.criteria ?? {}) as Record<string, unknown>;

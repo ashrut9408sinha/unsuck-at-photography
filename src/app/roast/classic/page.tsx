@@ -156,7 +156,7 @@ export default function UploadPage() {
             <input
               id="camera-capture-input"
               type="file"
-              accept="image/*"
+              accept="image/*,.heic,.heif,.avif,.webp,.tif,.tiff"
               capture="environment"
               className="sr-only"
               onChange={e => {

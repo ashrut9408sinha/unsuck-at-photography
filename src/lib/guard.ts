@@ -19,7 +19,7 @@ export type GeminiAction = keyof typeof EST_INR;
 // [per network per hour, per device per hour]
 const LIMITS: Record<string, [number, number]> = {
   'roast-deep': [40, 12], 'roast-fast': [120, 40], 'roast-adjust': [80, 24], battle: [60, 20], compare: [60, 20], legacy: [10, 4],
-  'battle-create': [40, 15], 'battle-read': [600, 300], events: [900, 400],
+  'battle-create': [40, 15], 'battle-read': [600, 300], events: [900, 400], convert: [40, 15],
 };
 
 let client: Redis | null = null;

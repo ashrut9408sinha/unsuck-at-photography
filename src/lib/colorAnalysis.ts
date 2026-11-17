@@ -155,7 +155,8 @@ export async function resizeImageToBase64(file: File, maxDimension = 1200): Prom
   let source: ImageBitmap | HTMLImageElement | null = null;
   try {
     // createImageBitmap applies EXIF rotation and handles big photos better than <img>
-    source = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    source = await createImageBitmap(file, { imageOrientation: 'from-image', resizeWidth: maxDimension * 2, resizeQuality: 'high' })
+      .catch(() => createImageBitmap(file, { imageOrientation: 'from-image' }));
   } catch {
     source = await new Promise<HTMLImageElement | null>(resolve => {
       const img = new Image();
