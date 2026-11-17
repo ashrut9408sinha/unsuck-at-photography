@@ -11,7 +11,7 @@ import type { RoastDeep } from '@/lib/claude';
 // refuses a new critique, in which case the judge decides alone (the app keeps working).
 async function scoreBoth(req: NextRequest, a64: string, b64: string): Promise<[RoastDeep, RoastDeep] | null> {
   const [ka, kb] = await Promise.all([photoKey(a64), photoKey(b64)]);
-  const [ca, cb] = await Promise.all([cachedCritique(ka), cachedCritique(kb)]);
+  const [ca, cb] = await Promise.all([cachedCritique(ka, a64), cachedCritique(kb, b64)]);
   for (const c of [ca, cb]) if (!c && !(await guardGemini(req, 'roast-deep')).ok) return null;
   const [a, b] = await Promise.all([ca ? { deep: ca } : scorePhoto(a64, { key: ka }), cb ? { deep: cb } : scorePhoto(b64, { key: kb })]);
   return [a.deep, b.deep];

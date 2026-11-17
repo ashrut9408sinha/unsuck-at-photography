@@ -1,5 +1,6 @@
 import Redis from 'ioredis';
 import sharp from 'sharp';
+import { createHash } from 'node:crypto';
 import { roastDeep, RoastDeep } from '@/lib/claude';
 import type { ExifData } from '@/types';
 
@@ -17,7 +18,25 @@ const redis = () => {
   return client;
 };
 
+// The cache key is an EXACT hash of the image bytes (the app always sends the same bytes for the same photo).
+// Re-saved copies are matched separately: dHash nominates candidates, and a 32×32 pixel correlation must confirm.
 export async function photoKey(base64: string): Promise<string | null> {
+  try { return createHash('sha256').update(base64).digest('hex').slice(0, 32); } catch { return null; }
+}
+
+// 32×32 grayscale, normalised to zero mean / unit variance (so brightness differences don't matter)
+async function signature(base64: string): Promise<number[] | null> {
+  try {
+    const px = await sharp(Buffer.from(base64, 'base64')).rotate().resize(32, 32, { fit: 'fill' }).grayscale().raw().toBuffer();
+    const v = Array.from(px); const m = v.reduce((a, b) => a + b, 0) / v.length;
+    const sd = Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / v.length) || 1;
+    return v.map(x => Math.round(((x - m) / sd) * 100) / 100);
+  } catch { return null; }
+}
+const correlation = (a: number[], b: number[]) => a.reduce((s, x, i) => s + x * (b[i] ?? 0), 0) / a.length;
+const SAME_PHOTO = 0.93; // unrelated photos, even two dark ones, correlate far lower
+
+async function dhash(base64: string): Promise<string | null> {
   try {
     // Shrink to 64×64 and soften first, so JPEG noise and resize differences don't flip bits
     const small = await sharp(Buffer.from(base64, 'base64')).rotate().resize(64, 64, { fit: 'fill' }).grayscale().blur(1.2).toBuffer();
@@ -28,32 +47,41 @@ export async function photoKey(base64: string): Promise<string | null> {
   } catch { return null; }
 }
 
-const k = (key: string) => `${ENV}:crit:${key}`;
+// v2 namespace: the v1 cache (tolerant dHash only) could return another photo's critique; it is never read again
+const k = (key: string) => `${ENV}:crit2:${key}`;
 
 // Re-saved or resized copies (e.g. forwarded on WhatsApp) can flip a few fingerprint bits, so lookups are tolerant:
 // the 64 bits are split into 4 bands; a stored photo sharing any band is a candidate, and it matches if ≤ 6 bits differ.
-const BANDS = 4, MAX_DIST = 10; // different photos differ by ~32 of 64 bits; copies by a handful
-const bandsOf = (key: string) => Array.from({ length: BANDS }, (_, i) => `${ENV}:crit:band:${i}:${key.slice(i * 4, i * 4 + 4)}`);
+const BANDS = 4, MAX_DIST = 12; // dHash only nominates candidates now; the pixel correlation decides
+const bandsOf = (dh: string) => Array.from({ length: BANDS }, (_, i) => `${ENV}:crit2:band:${i}:${dh.slice(i * 4, i * 4 + 4)}`);
 const hamming = (a: string, b: string) => { let n = 0; for (let i = 0; i < a.length; i++) { let x = parseInt(a[i], 16) ^ parseInt(b[i] ?? '0', 16); while (x) { n += x & 1; x >>= 1; } } return n; };
 
-async function resolveKey(r: Redis, key: string): Promise<string | null> {
+// Exact key first; otherwise a re-saved copy: candidates by dHash, confirmed by pixel correlation
+async function resolveKey(r: Redis, key: string, base64?: string): Promise<string | null> {
   if (await r.exists(k(key))) return key;
+  if (!base64) return null;
+  const [dh, sig] = await Promise.all([dhash(base64), signature(base64)]);
+  if (!dh || !sig) return null;
   const cands = new Set<string>();
-  for (const members of await Promise.all(bandsOf(key).map(b => r.smembers(b)))) members.forEach(m => cands.add(m));
-  let best: string | null = null, bestD = MAX_DIST + 1;
-  for (const c of cands) { const d = hamming(c, key); if (d < bestD) { best = c; bestD = d; } }
+  for (const members of await Promise.all(bandsOf(dh).map(b => r.smembers(b)))) members.forEach(m => cands.add(m));
+  let best: string | null = null, bestC = SAME_PHOTO;
+  for (const c of cands) {
+    const [cdh, ckey] = c.split('|'); if (!cdh || !ckey || hamming(cdh, dh) > MAX_DIST) continue;
+    const raw = await r.get(`${k(ckey)}:sig`); if (!raw) continue;
+    const cc = correlation(sig, JSON.parse(raw)); if (cc >= bestC) { best = ckey; bestC = cc; }
+  }
   return best;
 }
 
-export async function cachedCritique(key: string | null): Promise<RoastDeep | null> {
+export async function cachedCritique(key: string | null, base64?: string): Promise<RoastDeep | null> {
   const r = redis(); if (!r || !key) return null;
-  try { const real = await resolveKey(r, key); if (!real) return null; const s = await r.get(k(real)); return s ? JSON.parse(s) : null; } catch { return null; }
+  try { const real = await resolveKey(r, key, base64); if (!real) return null; const s = await r.get(k(real)); return s ? JSON.parse(s) : null; } catch { return null; }
 }
 
 // Score a photo once. Concurrent requests for the same photo (wait screen + battle) share one model call.
 export async function scorePhoto(base64: string, opts: { persona?: 'friend' | 'editor'; exif?: ExifData; key?: string | null } = {}): Promise<{ deep: RoastDeep; key: string | null; cached: boolean }> {
   const key = opts.key !== undefined ? opts.key : await photoKey(base64);
-  const hit = await cachedCritique(key); if (hit) return { deep: hit, key, cached: true };
+  const hit = await cachedCritique(key, base64); if (hit) return { deep: hit, key, cached: true };
   const r = redis();
   if (r && key) {
     const lock = `${k(key)}:lock`;
@@ -65,8 +93,9 @@ export async function scorePhoto(base64: string, opts: { persona?: 'friend' | 'e
   const deep = await roastDeep(base64, opts.persona, opts.exif);
   if (r && key) {
     try {
+      const [dh, sig] = await Promise.all([dhash(base64), signature(base64)]);
       const m = r.multi().set(k(key), JSON.stringify(deep), 'EX', TTL).del(`${k(key)}:lock`);
-      for (const b of bandsOf(key)) m.sadd(b, key).expire(b, TTL);
+      if (dh && sig) { m.set(`${k(key)}:sig`, JSON.stringify(sig), 'EX', TTL); for (const b of bandsOf(dh)) m.sadd(b, `${dh}|${key}`).expire(b, TTL); }
       await m.exec();
     } catch { /* still return it */ }
   }
@@ -74,9 +103,9 @@ export async function scorePhoto(base64: string, opts: { persona?: 'friend' | 'e
 }
 
 // The roast line is cached per photo and voice too, so a re-scan reads the same
-export async function cachedLine(key: string | null, persona: string): Promise<string | null> {
+export async function cachedLine(key: string | null, persona: string, base64?: string): Promise<string | null> {
   const r = redis(); if (!r || !key) return null;
-  try { const real = (await resolveKey(r, key)) ?? key; return await r.get(`${k(real)}:line:${persona}`); } catch { return null; }
+  try { const real = (await resolveKey(r, key, base64)) ?? key; return await r.get(`${k(real)}:line:${persona}`); } catch { return null; }
 }
 export async function saveLine(key: string | null, persona: string, line: string) {
   const r = redis(); if (!r || !key || !line) return;

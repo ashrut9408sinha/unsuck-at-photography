@@ -28,7 +28,7 @@ const AREAS: Record<string, string> = {}; // concept (lower) → area
   let area = '';
   for (const line of PHOTO_CONCEPTS.split('\n')) {
     if (/^[A-Z&]/.test(line)) area = line.trim();
-    const m = line.match(/^- ([^:]+):/); if (m) AREAS[m[1].trim().toLowerCase()] = area;
+    const m = line.match(/^- ([^:→(]+)/); if (m) AREAS[m[1].trim().toLowerCase()] = area;
   }
 }
 const areaOf = (concept?: string) => {

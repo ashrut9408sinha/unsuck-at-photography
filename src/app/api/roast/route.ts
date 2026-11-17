@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
       if (body.base64.length > MAX_IMAGE_B64) return NextResponse.json({ error: 'That photo is too big.' }, { status: 413 });
       // Same photo → same answer: a fingerprint of the pixels finds earlier results (no Gemini call, no spend)
       const key = await photoKey(body.base64);
-      const hit = body.action === 'fast' ? await cachedLine(key, persona) : await cachedCritique(key);
+      const hit = body.action === 'fast' ? await cachedLine(key, persona, body.base64) : await cachedCritique(key, body.base64);
       if (!hit) {
         const g = await guardGemini(req, body.action === 'fast' ? 'roast-fast' : 'roast-deep');
         if (!g.ok) return NextResponse.json({ error: g.error }, { status: g.status });
