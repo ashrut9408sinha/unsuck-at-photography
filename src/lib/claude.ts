@@ -764,7 +764,7 @@ export async function roastDeep(base64: string, persona?: PersonaId, exif?: Exif
   if (!p) throw new Error('roast-deep: unparseable response');
   const cr = (p.criteria ?? {}) as Record<string, unknown>;
   const criteria = Object.fromEntries((Object.keys(SCORE_WEIGHTS) as (keyof Criteria)[]).map(k => [k, clampScore(cr[k])])) as Criteria;
-  return {
+  const out: RoastDeep = {
     score: scoreFrom(criteria),
     criteria,
     praise: typeof p.praise === 'string' ? p.praise.slice(0, 200) : undefined,
@@ -778,6 +778,32 @@ export async function roastDeep(base64: string, persona?: PersonaId, exif?: Exif
     move: parseMove(p.move),
     frame: parseFrame(p.frame),
   };
+  return repairAreas(out, base64, persona);
+}
+
+// The critic sometimes gives two fixes from the same area. Replace each duplicate with one from a missing area.
+export async function repairAreas(deep: RoastDeep, base64: string, persona?: PersonaId): Promise<RoastDeep> {
+  if (deep.fixes.length < 3 || deep.score >= 8) return deep;
+  const seen = new Set<string>(); const dupes: number[] = [];
+  deep.fixes.forEach((f, i) => { const a = f.area ?? f.concept ?? String(i); if (seen.has(a)) dupes.push(i); else seen.add(a); });
+  if (!dupes.length) return deep;
+  const missing = [...new Set(CONCEPTS.map(c => c.area))].filter(a => !seen.has(a));
+  const allowed = CONCEPTS.filter(c => missing.includes(c.area)).map(c => `${c.name} (${c.area})`).join(' | ');
+  try {
+    const text = await generate('roast-repair', ROAST_FAST_MODEL, `${getPersona(persona).systemPreamble}\n\nYou add fixes to a photo critique. Return ONLY JSON: {"fixes":[{"concept":<exact name>,"observation":<ONE sentence starting "The" or "Your", naming a SPECIFIC visible element>,"fix":<ONE sentence, a physical action>}]}`,
+      'low', [{ inlineData: { mimeType: 'image/jpeg', data: base64 } }, { text: `Existing fixes (do not repeat their areas): ${deep.fixes.map(f => `${f.concept}: ${f.fix}`).join(' / ')}\nWrite ${dupes.length} new fix(es), each from a DIFFERENT one of these areas, choosing what THIS photo needs most. Allowed: ${allowed}` }], 1, 0);
+    const extra = (safeParse(text)?.fixes as unknown[] | undefined) ?? [];
+    const fixed = [...deep.fixes];
+    dupes.forEach((idx, n) => {
+      const f = extra[n] as { concept?: string; observation?: string; fix?: string } | undefined;
+      if (!f?.fix) return;
+      const c = canonicalConcept(f.concept);
+      if (!c.area || seen.has(c.area)) return;
+      seen.add(c.area);
+      fixed[idx] = { observation: String(f.observation ?? ''), fix: String(f.fix), concept: c.name, area: c.area };
+    });
+    return { ...deep, fixes: fixed };
+  } catch { return deep; } // keep the original if the repair fails
 }
 
 export async function roastAdjust(deep: RoastDeep, answers: Array<{ question: string; answer: string }>, roastLine: string): Promise<RoastAdjust> {

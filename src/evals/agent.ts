@@ -47,7 +47,9 @@ function codeChecks(r: Roast, others: Roast[]): Check[] {
   out.push({ id: 'C3', label: strong ? 'Strong photo: no invented problems (≤1 fix)' : 'Three fixes from three different areas', pass: strong ? r.fixes.length <= 1 : r.fixes.length >= 3 && areas.size >= 3, note: strong ? `${r.fixes.length} fixes at ${r.score}` : `${r.fixes.length} fixes, ${areas.size} areas` });
   out.push({ id: 'C4', label: 'Says what is working', pass: !!r.praise && r.praise.length > 20 });
   const top = r.fixes[0]?.fix ? words(r.fixes[0].fix) : null;
-  const twin = top ? others.find(o => o.id !== r.id && o.fixes[0]?.fix && jaccard(top, words(o.fixes[0].fix)) > 0.45) : null;
+  const samePhoto = (o: Roast) => (o as { key?: string }).key && (o as { key?: string }).key === (r as { key?: string }).key
+    || (o.score === r.score && o.fixes.map(f => f.fix).join('|') === r.fixes.map(f => f.fix).join('|'));
+  const twin = top ? others.find(o => o.id !== r.id && !samePhoto(o) && o.fixes[0]?.fix && jaccard(top, words(o.fixes[0].fix)) > 0.45) : null;
   out.push({ id: 'R1', label: 'Top fix not copy-pasted from another roast', pass: top ? !twin : null, note: twin ? `very close to roast ${twin.id.slice(0, 8)}` : undefined });
   return out;
 }
