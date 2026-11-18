@@ -17,6 +17,8 @@ export const JUDGE_VERSIONS: JudgeVersion[] = [
   { id: 'v8', since: '2026-11-17T20:21:00+05:30', title: 'Three-area repair', changes: ['Duplicate-area fixes are replaced from a missing area'],
     fromEval: { found: 'Some roasts gave three fixes from the same area (e.g. three composition fixes)', fixed: 'Duplicate-area fixes are automatically replaced from a missing area' } },
   { id: 'v9', since: '2026-11-17T23:25:00+05:30', title: 'Six new visual fix cards', changes: ['Picks up to 2 visual cards per roast: spot the distraction, level it, exposure preview, light direction, colour preview, steady shot', 'Chosen from what 276 real fixes most often were'] },
+  { id: 'v10', since: '2026-11-19T03:48:00+05:30', title: 'Biggest problem first; stricter about what is visible', changes: ['Names the one thing hurting the photo most; fix 1 must address it', 'Checks a technical flaw is visibly there before claiming it', 'Ambiguous shapes and bright reflections are not guessed into objects'],
+    fromEval: { found: 'Top fix was sometimes a minor polish while a bigger problem stood (3 of 22); a few roasts named things not in the photo, e.g. a reflection read as paper', fixed: 'Judge names the worst problem first and fixes it first; claims only clearly visible things and checks technical flaws before naming them' } },
 ];
 
 export const CURRENT_JUDGE = JUDGE_VERSIONS[JUDGE_VERSIONS.length - 1].id;

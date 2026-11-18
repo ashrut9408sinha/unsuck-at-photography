@@ -51,42 +51,120 @@
   "id": "imwkywh4v",
   "node": "roast_deep",
   "text": "Ensure the top fix contains image-specific details and novel phrasing to prevent generating repetitive or templated recommendations across roasts. (from research: Eval run 2026-11-17: 25% pass over 12 roasts)",
-  "status": "queued",
-  "ts": 1794936590527
+  "status": "built",
+  "ts": 1794936590527,
+  "builtIn": "Judge v10"
  },
  {
   "id": "imwkywi59",
   "node": "roast_deep",
   "text": "Explicitly require that the three suggested fixes each target a distinct, predefined category such as lighting, composition, posing, or camera settings. (from research: Eval run 2026-11-17: 25% pass over 12 roasts)",
-  "status": "queued",
-  "ts": 1794936591837
+  "status": "built",
+  "ts": 1794936591837,
+  "builtIn": "Judge v10"
  },
  {
   "id": "imwkywixy",
   "node": "roast_deep",
   "text": "Ground all observations strictly in visible elements of the provided image, prohibiting speculative or generic assumptions about unseen actions and subjects. (from research: Eval run 2026-11-17: 25% pass over 12 roasts)",
-  "status": "queued",
-  "ts": 1794936592870
+  "status": "built",
+  "ts": 1794936592870,
+  "builtIn": "Judge v10"
  },
  {
   "id": "imwkywjen",
   "node": "roast_deep",
   "text": "Write a completely bespoke top fix that directly references unique visual elements of the specific photo, strictly avoiding recycled templates or boilerplate phrasing. (from research: Eval run 2026-11-17: 25% pass over 12 roasts)",
-  "status": "queued",
-  "ts": 1794936593471
+  "status": "built",
+  "ts": 1794936593471,
+  "builtIn": "Judge v10"
  },
  {
   "id": "imwkywjtf",
   "node": "roast_deep",
   "text": "Ensure the three suggested fixes each target an entirely different domain, specifically selecting exactly one fix from three distinct categories such as lighting, composition, and subject posing. (from research: Eval run 2026-11-17: 25% pass over 12 roasts)",
-  "status": "queued",
-  "ts": 1794936594003
+  "status": "built",
+  "ts": 1794936594003,
+  "builtIn": "Judge v10"
  },
  {
   "id": "imwkywka6",
   "node": "roast_deep",
   "text": "Verify that every observation and roast line accurately describes elements genuinely visible in the image rather than hallucinating generic photo flaws. (from research: Eval run 2026-11-17: 25% pass over 12 roasts)",
-  "status": "queued",
-  "ts": 1794936594606
+  "status": "built",
+  "ts": 1794936594606,
+  "builtIn": "Judge v10"
+ },
+ {
+  "id": "imwmoldql",
+  "node": "roast_deep",
+  "text": "Before generating any text, explicitly list the key subjects and visible elements in the actual image to strictly prevent hallucinating non-existent scenes or objects in the roast and fixes. (from research: Eval run 2026-11-17: 64% pass over 22 roasts)",
+  "status": "built",
+  "ts": 1795040209101,
+  "builtIn": "Judge v10"
+ },
+ {
+  "id": "imwmolfqp",
+  "node": "roast_deep",
+  "text": "Provide exactly three fixes selected from three distinct categories (such as lighting, composition, and technical settings) to satisfy coverage constraints. (from research: Eval run 2026-11-17: 64% pass over 22 roasts)",
+  "status": "built",
+  "ts": 1795040211697,
+  "builtIn": "Judge v10"
+ },
+ {
+  "id": "imwmolghy",
+  "node": "roast_deep",
+  "text": "Identify and rank the single most visually damaging defect in the photo as the top fix, verifying technical claims (like horizon tilt) against visual evidence before recommending adjustments. (from research: Eval run 2026-11-17: 64% pass over 22 roasts)",
+  "status": "built",
+  "ts": 1795040212678,
+  "builtIn": "Judge v10"
+ },
+ {
+  "id": "imwmoli2x",
+  "node": "roast_deep",
+  "text": "Before generating critique, list only the concrete objects, people, and lighting visibly present in the image and prohibit referencing any unlisted elements. (from research: Eval run 2026-11-17: 64% pass over 22 roasts)",
+  "status": "built",
+  "ts": 1795040214729,
+  "builtIn": "Judge v10"
+ },
+ {
+  "id": "imwmoliuq",
+  "node": "roast_deep",
+  "text": "Always provide exactly three fixes, explicitly requiring that each fix targets a distinct critique category such as composition, lighting, or subject matter. (from research: Eval run 2026-11-17: 64% pass over 22 roasts)",
+  "status": "built",
+  "ts": 1795040215730,
+  "builtIn": "Judge v10"
+ },
+ {
+  "id": "imwmoljdr",
+  "node": "roast_deep",
+  "text": "Prioritize the most visually dominant defect in the frame as the top fix rather than minor technical flaws. (from research: Eval run 2026-11-17: 64% pass over 22 roasts)",
+  "status": "built",
+  "ts": 1795040216415,
+  "builtIn": "Judge v10"
+ },
+ {
+  "id": "imwmolles",
+  "node": "roast_deep",
+  "text": "Instruct the critic to only identify and reference objects that are unambiguously discernible and prominent in the frame rather than interpreting ambiguous textures or shapes. (from research: Eval run 2026-11-18: 92% pass over 12 roasts)",
+  "status": "built",
+  "ts": 1795040219044,
+  "builtIn": "Judge v10"
+ },
+ {
+  "id": "imwmolmoq",
+  "node": "roast_deep",
+  "text": "Require the critic to verify that bright patches, highlights, and reflections are not mistaken for physical white objects like paper or signs before mentioning them. (from research: Eval run 2026-11-18: 92% pass over 12 roasts)",
+  "status": "built",
+  "ts": 1795040220698,
+  "builtIn": "Judge v10"
+ },
+ {
+  "id": "imwmolngf",
+  "node": "roast_deep",
+  "text": "Mandate that any suggested critique or fix directly links only to clearly verified elements present in the image. (from research: Eval run 2026-11-18: 92% pass over 12 roasts)",
+  "status": "built",
+  "ts": 1795040221695,
+  "builtIn": "Judge v10"
  }
 ]

@@ -19,19 +19,25 @@ export const BENCHMARK = [
 const DIR = path.join(process.cwd(), 'evals', 'results');
 
 export async function runBenchmark(key: string): Promise<EvalRun & { benchmark: true; judgeVersion: string }> {
+  const photos = await Promise.all(BENCHMARK.map(async b => ({ id: b.id, b64: (await fs.readFile(b.file)).toString('base64') })));
+  const out = await judgeFresh(key, photos, 'bench');
+  await fs.mkdir(DIR, { recursive: true });
+  await fs.writeFile(path.join(DIR, `bench-${CURRENT_JUDGE}-${Date.now()}.json`), JSON.stringify(out, null, 1));
+  return out;
+}
+
+// Judge the given photos fresh with the current Judge and grade them (benchmark, or a re-test of past failures)
+export async function judgeFresh(key: string, photos: Array<{ id: string; b64: string }>, prefix: string): Promise<EvalRun & { benchmark: true; judgeVersion: string }> {
   const roasts: Roast[] = []; const thumbs = new Map<string, string>();
-  for (const b of BENCHMARK) {
-    const b64 = (await fs.readFile(b.file)).toString('base64');
+  for (const b of photos) {
+    const b64 = b.b64;
     const [deep, fast] = await Promise.all([roastDeep(b64, 'friend'), roastFast(b64, 'friend')]);
-    const id = `bench-${b.id}`;
+    const id = `${prefix}-${b.id}`;
     thumbs.set(id, b64);
     roasts.push({ id, ts: Date.now(), score: deep.score, criteria: deep.criteria, roastLine: fast.roastLine, fixes: deep.fixes.map(f => ({ concept: f.concept, fix: f.fix })), praise: deep.praise, move: deep.move ? `${deep.move.action} ${deep.move.dir}` : undefined, frame: deep.frame?.technique } as Roast);
   }
   const run = await runEvals({ roasts, thumb: async id => thumbs.get(id) ?? null, budgetInr: 3, key, save: false });
-  const out = { ...run, benchmark: true as const, judgeVersion: CURRENT_JUDGE };
-  await fs.mkdir(DIR, { recursive: true });
-  await fs.writeFile(path.join(DIR, `bench-${CURRENT_JUDGE}-${Date.now()}.json`), JSON.stringify(out, null, 1));
-  return out;
+  return { ...run, benchmark: true as const, judgeVersion: CURRENT_JUDGE };
 }
 
 // One row per benchmarked version: overall pass rate and each check, on the same photos

@@ -682,6 +682,7 @@ export interface RoastDeep {
   praise?: string; // what's genuinely working, one specific sentence
   fixes: Array<{ observation: string; fix: string; concept?: string; area?: string }>;
   seen?: string; // what the critic saw first: subject, setting, light (grounding)
+  worst?: string; // the one thing hurting the photo most; fix 1 addresses it
   skills: SkillScores;
   move?: RoastMove;
   frame?: RoastFrame;
@@ -728,7 +729,8 @@ Ask 1 or 2 questions, only where the answer would change the verdict (was the bl
 
 const ROAST_DEEP_PROMPT = `Critique one photo. Return ONLY JSON, plain text, no markdown:
 {
-  "seen": <FIRST, under 25 words: the main subject, the setting and the light, exactly as visible. Every observation below must refer to something named here or plainly visible.>,
+  "seen": <FIRST, under 25 words: the main subject, the setting and the light, exactly as visible. Name only things that are clearly recognisable and prominent; describe ambiguous shapes or textures as what they look like ("a bright patch", "a dark shape"), never as a guessed object. A bright highlight or reflection is light, not a white object. Every observation below must refer to something named here.>,
+  "worst": <under 15 words: the ONE thing that hurts this photo most, the flaw a viewer notices first. Usually tied to the lowest criterion. Fix 1 must address it.>,
   "praise": <ONE specific sentence on what genuinely works in THIS photo>,
   "criteria": {
     "moment": <1-10: subject, timing, feeling: is there something worth looking at, caught at the right time?>,
@@ -754,7 +756,7 @@ const ROAST_DEEP_PROMPT = `Critique one photo. Return ONLY JSON, plain text, no 
    Skip a fix if "move" or "frame" already shows it. Coordinates are 0-1 from the top-left.>],
   "frame": {"crop": [<x 0-1>, <y 0-1>, <width 0-1>, <height 0-1>], "technique": <"fill the frame"|"rule of thirds"|"leading lines"|"frame within a frame"|"negative space"|"symmetry"|"cut the clutter"|"level horizon">, "why": <under 12 words: what the better framing does>}
 }
-Most important fix first. Never generic ("improve composition", "better light").
+Fix 1 fixes "worst": the most visually damaging problem, never a minor technical polish while a bigger problem stands. Before claiming a technical flaw (a tilted horizon, blur, noise, blown highlights), check it is visibly there; if it is borderline, pick a different fix. Never generic ("improve composition", "better light").
 If the photo is genuinely strong (you'd score its criteria 8+), do NOT invent problems: return 0 or 1 fix (a small polish only), and say so in "praise". Omit "move" and "frame" when there is nothing to move or crop.
 Each fix's concept must be copied EXACTLY from ALLOWED CONCEPTS (no paraphrase). Write every fix for THIS photo: name its element, never a phrase that would fit any photo ("for better composition", "to improve the shot").
 Otherwise the three fixes come from THREE DIFFERENT areas of the library below (e.g. one composition, one light or exposure, one moment or editing). Pick what THIS photo needs most, not the usual suspects; framing is not always the answer.
@@ -827,6 +829,7 @@ export async function roastDeep(base64: string, persona?: PersonaId, exif?: Exif
     criteria,
     praise: typeof p.praise === 'string' ? p.praise.slice(0, 200) : undefined,
     seen: typeof p.seen === 'string' ? p.seen.slice(0, 200) : undefined,
+    worst: typeof p.worst === 'string' ? p.worst.slice(0, 120) : undefined,
     fixes: (Array.isArray(p.fixes) ? p.fixes : []).slice(0, 3).map(f => {
       const c = canonicalConcept(typeof (f as { concept?: unknown })?.concept === 'string' ? String((f as { concept: string }).concept).slice(0, 60) : undefined);
       return { ...normalizeImprovements([f])[0], concept: c.name, area: c.area };

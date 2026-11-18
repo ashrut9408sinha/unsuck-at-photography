@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { runEvals, latestRun, Roast } from '@/evals/agent';
 import { upstash, localOnly } from '@/evals/prod';
 import { versionAt, JUDGE_VERSIONS } from '@/evals/versions';
-import { runBenchmark } from '@/evals/benchmark';
+import { runBenchmark, judgeFresh } from '@/evals/benchmark';
+import { readArchived } from '@/lib/archive';
 
 // Studio's "Run evals" (local development only). Grades recent production roasts; results stay on this Mac.
 export const dynamic = 'force-dynamic';
@@ -19,6 +20,12 @@ export async function POST(req: NextRequest) {
   if (!key) return NextResponse.json({ error: 'The eval agent needs a Gemini key: add GOOGLE_API_KEY to .env.local, then restart npm run dev.' });
   const body = await req.json().catch(() => ({}));
   if (body.benchmark) return NextResponse.json({ run: await runBenchmark(key) }); // the fixed exam (~₹7)
+  // Re-test: judge photos from past roasts again with the current Judge (from the permanent archive)
+  if (Array.isArray(body.retest)) {
+    const ids = body.retest.filter((x: unknown) => typeof x === 'string' && /^[\w-]{1,64}$/.test(x)).slice(0, 15) as string[];
+    const photos = (await Promise.all(ids.map(async id => { const b = await readArchived(`production/roasts/backfill/${id}.jpg`).catch(() => null); return b ? { id, b64: Buffer.from(b).toString('base64') } : null; }))).filter(Boolean) as Array<{ id: string; b64: string }>;
+    return NextResponse.json({ run: await judgeFresh(key, photos, 'retest'), missing: ids.length - photos.length });
+  }
   const limit = Math.min(50, Math.max(1, Number(body.limit) || 12));
   const budgetInr = Math.min(10, Math.max(0.5, Number(body.budgetInr) || 10)); // hard cap: never more than ₹10 a run
   let roasts: Roast[];

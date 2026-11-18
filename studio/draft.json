@@ -925,42 +925,63 @@
    "node": "roast_deep",
    "text": "Before generating any text, explicitly list the key subjects and visible elements in the actual image to strictly prevent hallucinating non-existent scenes or objects in the roast and fixes.",
    "source": "Eval run 2026-11-17: 64% pass over 22 roasts",
-   "status": "open"
+   "status": "accepted"
   },
   {
    "id": "eval-1794936812097-1",
    "node": "roast_deep",
    "text": "Provide exactly three fixes selected from three distinct categories (such as lighting, composition, and technical settings) to satisfy coverage constraints.",
    "source": "Eval run 2026-11-17: 64% pass over 22 roasts",
-   "status": "open"
+   "status": "accepted"
   },
   {
    "id": "eval-1794936812097-2",
    "node": "roast_deep",
    "text": "Identify and rank the single most visually damaging defect in the photo as the top fix, verifying technical claims (like horizon tilt) against visual evidence before recommending adjustments.",
    "source": "Eval run 2026-11-17: 64% pass over 22 roasts",
-   "status": "open"
+   "status": "accepted"
   },
   {
    "id": "eval-1794937072444-0",
    "node": "roast_deep",
    "text": "Before generating critique, list only the concrete objects, people, and lighting visibly present in the image and prohibit referencing any unlisted elements.",
    "source": "Eval run 2026-11-17: 64% pass over 22 roasts",
-   "status": "open"
+   "status": "accepted"
   },
   {
    "id": "eval-1794937072444-1",
    "node": "roast_deep",
    "text": "Always provide exactly three fixes, explicitly requiring that each fix targets a distinct critique category such as composition, lighting, or subject matter.",
    "source": "Eval run 2026-11-17: 64% pass over 22 roasts",
-   "status": "open"
+   "status": "accepted"
   },
   {
    "id": "eval-1794937072444-2",
    "node": "roast_deep",
    "text": "Prioritize the most visually dominant defect in the frame as the top fix rather than minor technical flaws.",
    "source": "Eval run 2026-11-17: 64% pass over 22 roasts",
-   "status": "open"
+   "status": "accepted"
+  },
+  {
+   "id": "eval-1795040015018-0",
+   "node": "roast_deep",
+   "text": "Instruct the critic to only identify and reference objects that are unambiguously discernible and prominent in the frame rather than interpreting ambiguous textures or shapes.",
+   "source": "Eval run 2026-11-18: 92% pass over 12 roasts",
+   "status": "accepted"
+  },
+  {
+   "id": "eval-1795040015018-1",
+   "node": "roast_deep",
+   "text": "Require the critic to verify that bright patches, highlights, and reflections are not mistaken for physical white objects like paper or signs before mentioning them.",
+   "source": "Eval run 2026-11-18: 92% pass over 12 roasts",
+   "status": "accepted"
+  },
+  {
+   "id": "eval-1795040015018-2",
+   "node": "roast_deep",
+   "text": "Mandate that any suggested critique or fix directly links only to clearly verified elements present in the image.",
+   "source": "Eval run 2026-11-18: 92% pass over 12 roasts",
+   "status": "accepted"
   }
  ],
  "features": [
