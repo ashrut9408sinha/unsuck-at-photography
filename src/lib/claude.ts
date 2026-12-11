@@ -613,17 +613,16 @@ export interface RoastFrame {
 
 // The roast score is a formula over six criteria, computed here, never a single number the model picks.
 // Moment (subject, timing, feeling) is what separates good photos from snapshots, so it weighs most.
-import { SCORE_WEIGHTS, WEAKEST_LINK_GAP } from '@/lib/scoreWeights';
+import { SCORE_WEIGHTS, rawFormula } from '@/lib/scoreWeights';
 export { SCORE_WEIGHTS };
 export type Criteria = Record<keyof typeof SCORE_WEIGHTS, number>;
 
 // Weakest link: a photo can't score more than WEAKEST_LINK_GAP above its worst criterion (an accidental blur caps it).
 
+// This is the RAW score (stored, cached, used by battles and evals). The roast card shows it through the lift
+// in scoreWeights.ts (liftScore / shownScore), per the device's A/B arm.
 export function scoreFrom(c: Criteria): number {
-  const keys = Object.keys(SCORE_WEIGHTS) as (keyof Criteria)[];
-  const weighted = keys.reduce((sum, k) => sum + SCORE_WEIGHTS[k] * c[k], 0);
-  const cap = Math.min(...keys.map(k => c[k])) + WEAKEST_LINK_GAP;
-  return Math.round(Math.min(weighted, cap) * 10) / 10;
+  return Math.round(rawFormula(c) * 10) / 10;
 }
 
 // Visual cards drawn on the user's own photo for a fix (the critic picks the type + a few numbers; ~40 tokens)
@@ -678,6 +677,8 @@ function fillVisuals(d: { fixes: Array<{ concept?: string }>; visuals?: RoastVis
 export interface RoastDeep {
   visuals?: RoastVisual[];
   score: number; // = scoreFrom(criteria), one decimal
+  rawScore?: number; // set by /api/roast when `score` is the lifted (shown) score
+  arm?: 'lift' | 'base'; // the device's score-lift A/B arm (roast only)
   criteria?: Criteria;
   praise?: string; // what's genuinely working, one specific sentence
   fixes: Array<{ observation: string; fix: string; concept?: string; area?: string }>;

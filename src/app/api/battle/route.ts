@@ -7,6 +7,7 @@ import { guardGemini, rateLimit, MAX_IMAGE_B64, cleanId } from '@/lib/guard';
 import { scorePhoto, photoKey, cachedCritique } from '@/lib/photoScore';
 import { decideWinner, microFrom } from '@/lib/judging';
 import type { RoastDeep } from '@/lib/claude';
+import { shownPair } from '@/lib/scoreWeights';
 
 // Score both photos with the shared scorer (cached ones are instant and free). Returns null if the spend cap
 // refuses a new critique, in which case the judge decides alone (the app keeps working).
@@ -63,7 +64,7 @@ export async function GET(req: NextRequest) {
     if (!battle) return NextResponse.json({ error: 'Battle not found' }, { status: 404 });
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { photoABase64: _a, photoBBase64: _b, ...safe } = battle;
-    return NextResponse.json(safe);
+    return NextResponse.json({ ...safe, scores: shownPair(safe.scores) }); // stored raw, shown on the roast card's scale
   } catch (err) {
     console.error('[battle GET]', err);
     return NextResponse.json({ error: 'Internal error' }, { status: 500 });
@@ -128,7 +129,7 @@ export async function POST(req: NextRequest) {
       const decided = both ? decideWinner(metric, both[0], both[1]) : null;
       const verdict = await judgeBattle(base64A, base64B, metric, persona === 'editor' ? 'editor' : 'friend', 'compare', undefined, decided);
       const micro = both && microFrom(both[0], both[1]); if (micro) verdict.microScores = micro;
-      return NextResponse.json({ verdict, scores: both ? { A: both[0].score, B: both[1].score } : null, criteria: both ? { A: both[0].criteria, B: both[1].criteria } : undefined });
+      return NextResponse.json({ verdict, scores: both ? shownPair({ A: both[0].score, B: both[1].score }) : null, criteria: both ? { A: both[0].criteria, B: both[1].criteria } : undefined });
     }
 
     if (body.action === 'respond') {

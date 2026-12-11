@@ -13,7 +13,7 @@ import { setPendingShot, takePendingShot } from '@/lib/me';
 import { PersonaId, SkillScores, TriageQuestion } from '@/types';
 import type { Criteria, RoastFrame, RoastMove, RoastVisual } from '@/lib/claude';
 import VisualCard from '@/components/roast/VisualCard';
-import { SCORE_WEIGHTS } from '@/lib/scoreWeights';
+import { SCORE_WEIGHTS, criterionFor, projectFix, type ScoreArm } from '@/lib/scoreWeights';
 import FramingDiagram from '@/components/roast/FramingDiagram';
 import MoveDiagram, { TargetRing } from '@/components/roast/MoveDiagram';
 import ScanOverlay from '@/components/roast/ScanOverlay';
@@ -24,7 +24,15 @@ import ScanOverlay from '@/components/roast/ScanOverlay';
 //   → the final score lands (answers can move it ±1, with a reason) → the card.
 
 interface Fast { roastLine: string; questions: TriageQuestion[] }
-interface Deep { visuals?: RoastVisual[]; score: number; criteria?: Criteria; praise?: string; fixes: Array<{ observation: string; fix: string; concept?: string }>; skills: SkillScores; move?: RoastMove; frame?: RoastFrame }
+interface Deep { visuals?: RoastVisual[]; score: number; rawScore?: number; arm?: ScoreArm; criteria?: Criteria; praise?: string; fixes: Array<{ observation: string; fix: string; concept?: string; area?: string }>; skills: SkillScores; move?: RoastMove; frame?: RoastFrame }
+
+// How much doing a fix would add to the shown score: the real formula with that criterion raised (scoreWeights.ts)
+function fixGain(deep: Deep, fix: { concept?: string; area?: string } | undefined): number {
+  const k = fix && deep.criteria ? criterionFor(fix) : null;
+  if (!k || !deep.criteria) return 0;
+  const { now, next } = projectFix(deep.criteria, k, deep.arm ?? 'base');
+  return Math.round((next - now) * 10) / 10;
+}
 interface Adjust { score: number; reason: string }
 type Phase = 'empty' | 'looking' | 'line' | 'lift' | 'card';
 
@@ -46,13 +54,13 @@ function BlurWords({ text, step = WORD_MS }: { text: string; step?: number }) {
 const DEMO = {
   fast: { roastLine: 'Bro’s neck got VIP tickets to this road trip while the Kia steering wheel just wants to drive.', questions: [{ text: 'Were you trying to capture the landscape in the side mirror or your friend’s beard angle?', options: ['The mirror view', 'A candid passenger shot', 'Total accident'] }] },
   editor: 'Shoulder takes half. Mirror holds the story. Crop to it.',
-  deep: { visuals: [{ for: 0, type: 'spot', points: [[0.8, 0.62], [0.12, 0.8]] }, { for: 1, type: 'exposure', ev: 0.8, at: [0.45, 0.35] }] as RoastVisual[], score: 5.4, criteria: { moment: 6, composition: 4, light: 6, color: 6, sharpness: 5, creativity: 6 }, move: { action: 'step', dir: 'left', target: [0.82, 0.62] } as RoastMove,
+  deep: { visuals: [{ for: 0, type: 'spot', points: [[0.8, 0.62], [0.12, 0.8]] }, { for: 1, type: 'exposure', ev: 0.8, at: [0.45, 0.35] }] as RoastVisual[], score: 6.1, rawScore: 5.4, arm: 'lift' as ScoreArm, criteria: { moment: 6, composition: 4, light: 6, color: 6, sharpness: 5, creativity: 6 }, move: { action: 'step', dir: 'left', target: [0.82, 0.62] } as RoastMove,
     frame: { crop: [0.12, 0.08, 0.6, 0.62], technique: 'frame within a frame', why: 'Let the window and mirror hold the scene, not the shoulder.' } as RoastFrame, skills: { composition: 5, exposure: 5, color: 5, sharpness: 6, creativity: 6 }, fixes: [
-    { observation: 'Your driver’s dark blue shirt and out-of-focus shoulder are swallowing the entire right half of the frame.', fix: 'Shift your camera six inches to the left and forward so the shoulder becomes a framing edge, not the main event.' },
-    { observation: 'The shiny Kia logo on the steering wheel is begging for a sponsorship deal in the bottom left.', fix: 'Tilt the lens up just enough to crop out the centre of the wheel while keeping the top rim.' },
-    { observation: 'The hilltop temple and palm trees look washed out through the window glass.', fix: 'Roll the window down before you shoot, or nudge Dehaze and Contrast up when you edit.' },
+    { observation: 'Your driver’s dark blue shirt and out-of-focus shoulder are swallowing the entire right half of the frame.', fix: 'Shift your camera six inches to the left and forward so the shoulder becomes a framing edge, not the main event.', concept: 'Cut the clutter', area: 'COMPOSITION' },
+    { observation: 'The shiny Kia logo on the steering wheel is begging for a sponsorship deal in the bottom left.', fix: 'Tilt the lens up just enough to crop out the centre of the wheel while keeping the top rim.', concept: 'Edges', area: 'COMPOSITION' },
+    { observation: 'The hilltop temple and palm trees look washed out through the window glass.', fix: 'Roll the window down before you shoot, or nudge Dehaze and Contrast up when you edit.', concept: 'Selective edits', area: 'EDITING' },
   ] },
-  adjust: (a: string) => (a.toLowerCase().includes('mirror') ? { score: 6.2, reason: 'You meant the mirror, and it works.' } : { score: 5.4, reason: 'Fair. The shoulder still wins the frame.' }),
+  adjust: (a: string) => (a.toLowerCase().includes('mirror') ? { score: 6.9, reason: 'You meant the mirror, and it works.' } : { score: 6.1, reason: 'Fair. The shoulder still wins the frame.' }),
 };
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
@@ -101,6 +109,7 @@ function RoastInner() {
   const [open, setOpen] = useState(false);
   const [round, setRound] = useState<RoundResult | null>(null);
   const [personalBest, setPersonalBest] = useState(false);
+  const [vsLast, setVsLast] = useState<number | null>(null); // shown score minus the last roast's, on this device
 
   // ── Start: from a handed-over shot, a picked file, or the demo ─────────
   const start = useCallback(async (f: File | null) => {
@@ -184,13 +193,18 @@ function RoastInner() {
   // Fold the round into the stats once, from the final result
   useEffect(() => {
     if (!finalReady || !deep || round || demo) return;
-    // Personal best: beats every earlier roast on this device (the first roast sets the bar)
+    // Personal best: beats every earlier roast on this device (the first roast sets the bar).
+    // The _v2 keys start fresh with the Dec 2026 score lift, so an old raw score is never compared with a lifted one.
     try {
-      const prev = Number(localStorage.getItem('unsuck_best_roast'));
+      const prev = Number(localStorage.getItem('unsuck_best_roast_v2'));
       const now = adjust?.score ?? deep.score;
       // eslint-disable-next-line react-hooks/set-state-in-effect
       if (prev && now > prev) setPersonalBest(true);
-      if (!prev || now > prev) localStorage.setItem('unsuck_best_roast', String(now));
+      if (!prev || now > prev) localStorage.setItem('unsuck_best_roast_v2', String(now));
+      // Compared with your last photo (any change of a tenth or more)
+      const last = Number(localStorage.getItem('unsuck_last_roast_v2'));
+      if (last && Math.abs(now - last) >= 0.1) setVsLast(Math.round((now - last) * 10) / 10);
+      localStorage.setItem('unsuck_last_roast_v2', String(now));
     } catch { /* storage blocked */ }
     setRound(recordRound({
       id: `roast:${sessionId.current}`,
@@ -259,9 +273,13 @@ function RoastInner() {
 
   if (phase === 'card' && deep) {
     // A strong photo gets no notes: praise up front, any polish behind a tap
-    const noNotes = (finalScore ?? 0) >= 8 || deep.fixes.length === 0;
+    // Judged on the RAW score: the lift shows more 8s, but "no notes" stays for photos that are genuinely strong
+    const noNotes = (deep.rawScore ?? finalScore ?? 0) >= 8 || deep.fixes.length === 0;
     const top = noNotes ? undefined : deep.fixes[0];
     const more = noNotes ? deep.fixes : deep.fixes.slice(1);
+    // The path to a higher score: what the first fix would take this photo to (shown only when it moves it)
+    const topGain = fixGain(deep, top);
+    const topTarget = finalScore !== null && topGain >= 0.2 ? Math.min(10, finalScore + topGain) : null;
     return (
       <div className="min-h-dvh flex flex-col gap-3.5 px-5 py-5">
         <div className="flex items-center justify-between">
@@ -281,9 +299,10 @@ function RoastInner() {
             <span className="font-body font-bold text-[13px] leading-none text-panel/60 ml-0.5">/10</span>
           </span>
         </div>
-        {(adjust?.reason || personalBest) && (
-          <p className={`${eyebrow} text-ink/50 -mt-1.5 flex items-center gap-2`}>
+        {(adjust?.reason || personalBest || vsLast !== null) && (
+          <p className={`${eyebrow} text-ink/50 -mt-1.5 flex flex-wrap items-center gap-2`}>
             {personalBest && <span className="bg-blast text-on-blast rounded-full px-2.5 py-1 pop-in">★ Personal best</span>}
+            {vsLast !== null && <span className="tabular-nums">{vsLast > 0 ? `▲ +${vsLast.toFixed(1)}` : `▼ ${vsLast.toFixed(1)}`} vs your last photo</span>}
             {adjust?.reason}
           </p>
         )}
@@ -301,6 +320,11 @@ function RoastInner() {
           <div className="border-l-[3px] border-blast pl-3 py-0.5 rise-in" style={{ animationDelay: '220ms' }}>
             <p className={`${eyebrow} text-[9px] text-blast mb-1`}>Fix this first{top.concept ? ` · ${top.concept}` : ''} →</p>
             <p className="font-display italic text-sm leading-snug text-ink/65" style={{ fontWeight: 500 }}>{top.fix}</p>
+            {topTarget !== null && (
+              <p className="font-body text-[13px] text-ink mt-1.5 tabular-nums">
+                <strong className="font-black">{finalScore?.toFixed(1)}</strong> now → <strong className="font-black text-blast">about {topTarget.toFixed(1)}</strong> on your next shot with this fix
+              </p>
+            )}
           </div>
         )}
         {!noNotes && (deep.visuals ?? []).filter(v => v.for === 0).map((v, i) => <div key={`v0${i}`} className="rise-in" style={{ animationDelay: '280ms' }}><VisualCard v={v} photoUrl={photoUrl ?? ''} /></div>)}
@@ -310,7 +334,7 @@ function RoastInner() {
         {open && (
           <div id="more" className="flex flex-col gap-2 font-body text-[13px] leading-snug text-ink/75">
             {more.map((f, i) => { const idx = noNotes ? i : i + 1; return <div key={i} className="flex flex-col gap-2">
-              <p><strong>{f.concept || (i === 0 ? 'Then' : 'And')}:</strong> {f.fix}</p>
+              <p><strong>{f.concept || (i === 0 ? 'Then' : 'And')}:</strong> {f.fix}{(() => { const g = fixGain(deep, f); return g >= 0.1 ? <span className="font-black text-blast tabular-nums whitespace-nowrap"> +{g.toFixed(1)}</span> : null; })()}</p>
               {(deep.visuals ?? []).filter(v => v.for === idx).map((v, j) => <VisualCard key={j} v={v} photoUrl={photoUrl ?? ''} />)}
             </div>; })}
             {deep.criteria ? (
@@ -319,8 +343,11 @@ function RoastInner() {
                 {(Object.keys(SCORE_WEIGHTS) as (keyof Criteria)[]).map(k => (
                   <p key={k} className="flex justify-between tabular-nums"><span className="capitalize">{k}</span><span>{deep.criteria![k]} × {Math.round(SCORE_WEIGHTS[k] * 100)}%</span></p>
                 ))}
+                {deep.rawScore !== undefined && deep.rawScore !== deep.score && (
+                  <p className="flex justify-between tabular-nums border-t border-ink/15 mt-1.5 pt-1.5"><span>Formula</span><span>{deep.rawScore.toFixed(1)}</span></p>
+                )}
                 <p className="flex justify-between font-black text-ink border-t border-ink/15 mt-1.5 pt-1.5"><span>Score</span><span>{deep.score.toFixed(1)}{adjust ? ` → ${adjust.score.toFixed(1)} after your answer` : ''}</span></p>
-                <p className="text-[11px] text-ink/50 mt-1">Capped at 3.5 above the weakest criterion, so one accident can’t hide.</p>
+                <p className="text-[11px] text-ink/50 mt-1">Capped at 3.5 above the weakest criterion, so one accident can’t hide.{deep.rawScore !== undefined && deep.rawScore !== deep.score ? ' The score you see is the formula on a gentler scale, most generous at the top; the order of photos never changes.' : ''}{deep.criteria && more.some(f => fixGain(deep, f) >= 0.1) ? ' A fix’s +number is what it would add if it lifts its criterion by 2.' : ''}</p>
               </div>
             ) : (
               <p className="text-ink/55">{(Object.keys(SKILL_LABELS) as (keyof SkillScores)[]).map(k => `${SKILL_LABELS[k]} ${deep.skills[k]}`).join(' · ')}</p>

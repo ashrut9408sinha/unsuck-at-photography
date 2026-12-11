@@ -4,7 +4,9 @@ import fs from 'node:fs/promises';
 import { roastFast, roastAdjust, isQuotaError, RoastDeep } from '@/lib/claude';
 import { trackPhoto, trackError } from '@/lib/analytics';
 import { logRoast, logRoastLine, logRepeat } from '@/lib/telemetry';
-import { guardGemini, cleanId, clip, MAX_IMAGE_B64 } from '@/lib/guard';
+import { guardGemini, cleanId, clip, MAX_IMAGE_B64, deviceOf } from '@/lib/guard';
+import { scoreArm, shownScore } from '@/lib/scoreWeights';
+import { logFirstScore } from '@/lib/scoreLog';
 import { photoKey, cachedCritique, scorePhoto, cachedLine, saveLine } from '@/lib/photoScore';
 import { PersonaId } from '@/types';
 
@@ -70,7 +72,10 @@ export async function POST(req: NextRequest) {
         ms: cached ? 0 : Date.now() - started,
       }, typeof body.thumb === 'string' && body.thumb.length < 80_000 ? body.thumb : undefined);
       if (!internal && !(cached && key)) archiveRecord('roasts', sessionId, { ts: Date.now(), env: process.env.VERCEL_ENV || 'local', persona, key, exif, deep });
-      return NextResponse.json(deep);
+      // Shown score: the raw score through the lift, per the device's A/B arm (the stored critique stays raw)
+      const device = deviceOf(req), arm = scoreArm(device), shown = shownScore(deep.score, arm);
+      if (!internal) after(() => logFirstScore(device, deep.score, shown, arm));
+      return NextResponse.json({ ...deep, score: shown, rawScore: deep.score, arm });
     }
 
     if (body.action === 'adjust') {

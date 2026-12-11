@@ -33,7 +33,7 @@ export function clientIp(req: NextRequest): string {
   // Vercel sets x-vercel-forwarded-for itself; x-forwarded-for's first entry is the fallback
   return (req.headers.get('x-vercel-forwarded-for') || req.headers.get('x-forwarded-for') || 'unknown').split(',')[0].trim().slice(0, 64);
 }
-const deviceOf = (req: NextRequest) => { const d = req.headers.get('x-unsuck-did') || ''; return /^[0-9a-f-]{36}$/i.test(d) ? d : null; };
+export const deviceOf = (req: NextRequest) => { const d = req.headers.get('x-unsuck-did') || ''; return /^[0-9a-f-]{36}$/i.test(d) ? d : null; };
 const hourKey = () => new Date().toISOString().slice(0, 13);
 
 export type GuardResult = { ok: true } | { ok: false; status: number; error: string };

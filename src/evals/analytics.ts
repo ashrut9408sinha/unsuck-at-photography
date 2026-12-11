@@ -24,6 +24,7 @@ export async function productAnalytics(spend30Inr: number, photos: { day: string
     ...evs.map(e => ['SUNION', ...last7.map(d => `a:eu:${d}:${e}`)]),
     ...evs.map(e => ['SUNION', ...last30.map(d => `a:eu:${d}:${e}`)]),
     ['SCARD', `a:vis:${days[0]}`],
+    ['HGETALL', 'a:firstscore'],
   ];
   const res = await upstash(cmds);
   let k = 0;
@@ -53,6 +54,28 @@ export async function productAnalytics(spend30Inr: number, photos: { day: string
   }).filter(c => c.users > 0);
   const avg = (xs: (number | null)[]) => { const v = xs.filter((x): x is number => x !== null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
 
+  // Does the first roast score bring people back? Each device's first roast (a:firstscore, from /api/roast), grouped by
+  // raw score band: came back the next day (D1) / on any of the next 7 days (back in 7).
+  // Only devices whose window has fully passed count. Correlation, not cause (the A/B test is parked for later).
+  const fsRaw = (res[k++] as string[]) ?? []; const firstScores: Array<{ d: string; raw: number; arm: string; day: string }> = [];
+  for (let i = 0; i < fsRaw.length; i += 2) { if (isTest(fsRaw[i])) continue; try { const v = JSON.parse(fsRaw[i + 1]); firstScores.push({ d: fsRaw[i], raw: Number(v.raw), arm: String(v.arm), day: String(v.day) }); } catch { /* skip */ } }
+  const backWithin = (u: { d: string; day: string }, from: number, to: number) => {
+    if (after(u.day, to) > days[0]) return null; // window not over yet
+    for (let n = from; n <= to; n++) if (dau.get(after(u.day, n))?.has(u.d)) return true;
+    return false;
+  };
+  const retentionOf = (label: string, group: typeof firstScores) => {
+    const pct = (from: number, to: number) => { const xs = group.map(u => backWithin(u, from, to)).filter((x): x is boolean => x !== null); return { n: xs.length, pct: xs.length ? Math.round((xs.filter(Boolean).length / xs.length) * 100) : null }; };
+    const d1 = pct(1, 1), back7 = pct(1, 7);
+    return { group: label, devices: group.length, d1: d1.pct, d1n: d1.n, back7: back7.pct, back7n: back7.n };
+  };
+  const scoreRetention = [
+    retentionOf('First score under 5 (raw)', firstScores.filter(u => u.raw < 5)),
+    retentionOf('First score 5 to 6.4 (raw)', firstScores.filter(u => u.raw >= 5 && u.raw < 6.5)),
+    retentionOf('First score 6.5+ (raw)', firstScores.filter(u => u.raw >= 6.5)),
+  ];
+  const abLine = (r: ReturnType<typeof retentionOf>) => `${r.back7 ?? '—'}% (n=${r.back7n})`;
+
   // Funnel (7 days): each step counts devices that also did every earlier step
   let pool: Set<string> | null = null;
   const funnel = FUNNEL.map(e => {
@@ -73,7 +96,9 @@ export async function productAnalytics(spend30Inr: number, photos: { day: string
       { label: 'New users today', value: newToday }, { label: 'All users ever', value: allEver },
       { label: 'D1 / D7 retention (avg)', value: `${avg(cohorts.map(c => c.d1)) ?? '—'}% / ${avg(cohorts.map(c => c.d7)) ?? '—'}%` },
       { label: 'Gemini cost per active user (30 d)', value: MAU ? `₹${(spend30Inr / MAU).toFixed(2)}` : '—' },
+      { label: 'Back within 7 days, by first score', value: scoreRetention.map(r => `${r.group.replace('First score ', '').replace(' (raw)', '')}: ${abLine(r)}`).join(' · '), hint: 'raw score band; correlation, not cause' },
     ],
+    scoreRetention,
     dauSeries: days.slice(0, 14).reverse().map(d => ({ day: d.slice(5), users: dau.get(d)?.size ?? 0, photos: photos.find(p => p.day === d)?.n ?? 0 })),
     cohorts, funnel, features,
     notes: `Anonymous device ids (random, no personal data). Production only; the 17 Nov-17 test browsers, later test browsers and ?internal=1 devices are excluded. One person on two browsers can count twice; “Visitors (cookieless)” is the cross-check.`,

@@ -157,3 +157,4 @@ Initial release.
 - [ ] Admin password protection (`ADMIN_SECRET` env var)
 - [ ] Tiered scoring badges (Beginner / Intermediate / Pro)
 - [ ] Expanded session history (currently only stores 1 previous session)
+- [ ] A/B test the gentler score (Dec 2026 lift): does it bring people back? Set `SCORE_LIFT_TEST = true` in `src/lib/scoreWeights.ts` to split devices 50/50 for good (lifted vs raw scores on the roast card; each device's arm is already logged with its first score in `a:firstscore`). Then add a "back within 7 days: lifted vs raw" row to Go live (`src/evals/analytics.ts`). Decide first how battles between two arms should show scores (today they always use the lift). Needs a few weeks of traffic to read.
